@@ -72,6 +72,19 @@ public class LlmClient {
         return Optional.empty();
     }
 
+    /** One try with the fallback model alone. Empty when it is not set, has no requests left or does not answer. */
+    public Optional<JsonNode> askFallback(LlmRequest request, LlmContext context) {
+        String hash = hash(request);
+        Optional<JsonNode> cached = store.cached(hash).filter(json -> Schemas.fits(json, request.schema()));
+        if (cached.isPresent()) {
+            return cached;
+        }
+        List<Step> fallback = new ArrayList<>();
+        add(fallback, new Step(gemini, settings.fallbackModel(), settings.fallbackLimit()), settings.geminiKey());
+        return fallback.stream().filter(this::take).findFirst()
+                .flatMap(step -> call(step, request, settings.thinkingMessage(), context, hash).json());
+    }
+
     /** answered is false when trying again or trying the next model makes sense. */
     private Done call(Step step, LlmRequest request, String thinking, LlmContext context, String hash) {
         try {

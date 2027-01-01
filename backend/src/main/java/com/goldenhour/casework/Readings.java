@@ -8,6 +8,7 @@ import com.goldenhour.understand.AnswerReader;
 import com.goldenhour.understand.LlmContext;
 import com.goldenhour.understand.MessageReader;
 import com.goldenhour.understand.MessageReading;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.function.Supplier;
@@ -32,9 +33,21 @@ class Readings {
 
     MessageReading message(Run run, JsonNode message) {
         String id = message.path("id").asText();
-        return once(run, "MSG:" + id, MessageReading.class, () -> messages.read(message.path("bank").asText(),
-                message.path("text").asText(), OffsetDateTime.parse(message.path("at").asText()).toLocalDate(),
-                context(run, null, id)));
+        return once(run, "MSG:" + id, MessageReading.class, () -> read(run, id, message.path("bank").asText(),
+                message.path("text").asText(), OffsetDateTime.parse(message.path("at").asText()).toLocalDate()));
+    }
+
+    /** When two models were asked, what each of them read is saved beside the result. */
+    private MessageReading read(Run run, String id, String bank, String text, LocalDate day) {
+        MessageReading first = messages.read(bank, text, day, context(run, null, id));
+        if (!first.stopsUs()) {
+            return first;
+        }
+        return messages.readAgain(bank, text, day, context(run, null, id)).map(second -> {
+            once(run, "FIRST:" + id, MessageReading.class, () -> first);
+            once(run, "SECOND:" + id, MessageReading.class, () -> second);
+            return first.comparedWith(second);
+        }).orElse(first);
     }
 
     /** An answer in the caller's words, such as how it happened or which payment it was. */

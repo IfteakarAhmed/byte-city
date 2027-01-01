@@ -116,4 +116,30 @@ class ReadingTest {
         assertEquals(DocumentCheck.Result.NOT_FOUND,
                 DocumentCheck.compare(file(List.of(), List.of(4000L), "", ""), STOLEN));
     }
+
+    private static MessageReading read(Kind kind, boolean trick, Long amount) {
+        return new MessageReading(kind, Language.ENGLISH, amount == null ? List.of()
+                : List.of(new MessageReading.Payment("", amount, "", "", "")), trick, false, List.of(), List.of(),
+                false, false, false);
+    }
+
+    @Test
+    void onlyAReadingThatWouldStopUsNeedsASecondLook() {
+        assertTrue(read(Kind.DISPUTE, false, null).stopsUs());
+        assertTrue(read(Kind.ACCOUNT_QUESTION, false, 900L).stopsUs());
+        assertFalse(read(Kind.ACCOUNT_QUESTION, false, null).stopsUs());
+        assertFalse(read(Kind.THEFT, true, 900L).stopsUs());
+        assertFalse(KeywordReader.read("ami vul number e 3,000 taka pathaisi").stopsUs());
+    }
+
+    @Test
+    void twoReadingsThatDisagreeMakeItUnclear() {
+        MessageReading both = read(Kind.MISTAKEN_TRANSFER, false, null).comparedWith(read(Kind.THEFT, true, 900L));
+
+        assertEquals(Kind.UNCLEAR, both.kind());
+        assertEquals(900L, both.payments().getFirst().amount());
+        assertFalse(both.trickDetails(), "only one of them saw a trick");
+        assertEquals(Kind.GENERAL_QUESTION, read(Kind.GENERAL_QUESTION, false, 900L)
+                .comparedWith(read(Kind.ACCOUNT_QUESTION, false, 900L)).kind());
+    }
 }

@@ -20,6 +20,33 @@ public record MessageReading(Kind kind, Language language, List<Payment> payment
     public record Payment(String transactionId, Long amount, String time, String fromAccount, String toAccount) {
     }
 
+    /** Acting on this reading alone could turn a victim away. A clear theft never needs a second look. */
+    public boolean stopsUs() {
+        boolean namesMoney = payments.stream().anyMatch(p -> p.amount() != null || !p.transactionId().isEmpty());
+        return !byKeywords && switch (kind) {
+            case MISTAKEN_TRANSFER, DISPUTE, SPAM, UNCLEAR -> true;
+            case ACCOUNT_QUESTION, GENERAL_QUESTION -> namesMoney;
+            case THEFT, RELEASE_REQUEST, COURT_ORDER -> false;
+        };
+    }
+
+    /**
+     * Two models that see different things know nothing for sure, so we ask the caller. Only what both agree on
+     * counts as a trick, and an order to our system counts when either saw one.
+     */
+    public MessageReading comparedWith(MessageReading second) {
+        if (kind == second.kind || asks() && second.asks()) {
+            return this;
+        }
+        return new MessageReading(Kind.UNCLEAR, language, payments.isEmpty() ? second.payments : payments,
+                trickDetails && second.trickDetails, aboutSomeoneElse || second.aboutSomeoneElse, documentIds,
+                contradictions, instructions || second.instructions, false, severalPayments || second.severalPayments);
+    }
+
+    private boolean asks() {
+        return kind == Kind.ACCOUNT_QUESTION || kind == Kind.GENERAL_QUESTION;
+    }
+
     public MessageReading withKind(Kind changed) {
         return new MessageReading(changed, language, payments, trickDetails, aboutSomeoneElse, documentIds,
                 contradictions, instructions, byKeywords, severalPayments);

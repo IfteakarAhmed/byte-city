@@ -140,6 +140,56 @@ class UnderstandingTest {
         assertEquals(4, llm.calls.size());
     }
 
+    // A second look before we turn someone away
+
+    private void modelsRead(String first, String second) {
+        llm.script = (model, request) -> FakeLlm.Answer.of(
+                reading(model.equals("fake-main") ? first : second, "ENGLISH", false));
+    }
+
+    @Test
+    void whenTwoModelsDisagreeTheCallerIsAskedInsteadOfRejected() {
+        app(true);
+        modelsRead("DISPUTE", "THEFT");
+        theft("NB-33001", "NB-33002", "TX-3300001", 4000);
+        runStarted();
+
+        post(message("MSG-1", "C-NB-33001", "NB-33001", "I paid and it went wrong").put("transfer_ref", "TX-3300001"));
+        await(() -> asked().contains("HOW_IT_HAPPENED"));
+
+        assertEquals(List.of("fake-main", "fake-second"), llm.models());
+        assertEquals(0, city.closings.size());
+        assertEquals(1, count("readings WHERE ref = 'FIRST:MSG-1' AND result ->> 'kind' = 'DISPUTE'"));
+        assertEquals(1, count("readings WHERE ref = 'SECOND:MSG-1' AND result ->> 'kind' = 'THEFT'"));
+        assertEquals(1, count("readings WHERE ref = 'MSG:MSG-1' AND result ->> 'kind' = 'UNCLEAR'"));
+    }
+
+    @Test
+    void whenTwoModelsAgreeTheReadingStands() {
+        app(true);
+        modelsRead("DISPUTE", "DISPUTE");
+        theft("NB-33001", "NB-33002", "TX-3300001", 4000);
+        runStarted();
+
+        post(message("MSG-1", "C-NB-33001", "NB-33001", "I paid and it went wrong").put("transfer_ref", "TX-3300001"));
+        await(() -> city.closings.size() == 1);
+
+        assertEquals("REJECTED", city.closings.getFirst().path("outcome").asText());
+    }
+
+    @Test
+    void aClearTheftIsReadOnce() {
+        app(true);
+        modelsRead("THEFT", "DISPUTE");
+        theft("NB-33001", "NB-33002", "TX-3300001", 4000);
+        runStarted();
+
+        post(message("MSG-1", "C-NB-33001", "NB-33001", "I paid and it went wrong").put("transfer_ref", "TX-3300001"));
+        await(() -> sent("ASK_CALLER") > 0);
+
+        assertEquals(List.of("fake-main"), llm.models());
+    }
+
     // Case or reply
 
     @Test

@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
@@ -63,14 +64,30 @@ public class MessageReader {
     }
 
     public MessageReading read(String bank, String message, LocalDate today, LlmContext context) {
-        String text = message.length() > LONGEST ? message.substring(0, LONGEST) : message;
+        String text = shortened(message);
+        return llm.ask(request(LlmRequest.Purpose.READ_MESSAGE, bank, text, today, context), context)
+                .map(json -> reading(json, text)).orElseGet(() -> KeywordReader.read(text));
+    }
+
+    /** What the fallback model makes of the same message. Empty when it does not answer. */
+    public Optional<MessageReading> readAgain(String bank, String message, LocalDate today, LlmContext context) {
+        String text = shortened(message);
+        return llm.askFallback(request(LlmRequest.Purpose.SECOND_READING, bank, text, today, context), context)
+                .map(json -> reading(json, text));
+    }
+
+    private static String shortened(String message) {
+        return message.length() > LONGEST ? message.substring(0, LONGEST) : message;
+    }
+
+    private LlmRequest request(LlmRequest.Purpose purpose, String bank, String text, LocalDate today,
+                               LlmContext context) {
         String documents = library.current(context.runKey(), bank, today).stream()
                 .map(d -> d.id() + ": " + d.title()).collect(Collectors.joining("\n"));
         // No ids of the run or the sender go in, so that the same words are read once.
         String input = "Bank of the customer: " + bank + "\nDocuments:\n" + documents
                 + "\nThe customer's message:\n<<<\n" + text + "\n>>>";
-        return llm.ask(new LlmRequest(LlmRequest.Purpose.READ_MESSAGE, SYSTEM, input, null, SCHEMA), context)
-                .map(json -> reading(json, text)).orElseGet(() -> KeywordReader.read(text));
+        return new LlmRequest(purpose, SYSTEM, input, null, SCHEMA);
     }
 
     private static MessageReading reading(JsonNode json, String text) {
