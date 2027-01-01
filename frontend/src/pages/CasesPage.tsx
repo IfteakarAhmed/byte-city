@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError, getCases } from '../api/client';
 import { Layout, useSelectedRun } from '../components/Layout';
@@ -51,8 +51,6 @@ export function CasesPage() {
   const view: CaseView = isValidView(rawView) ? rawView : 'all';
 
   const [data, setData] = useState<CasesResponse | null>(null);
-  const [totalCasesKnown, setTotalCasesKnown] = useState<number | null>(null);
-  const [movingTotalKnown, setMovingTotalKnown] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,7 +65,7 @@ export function CasesPage() {
       }
       setError(null);
       try {
-        const res = await getCases(runKey, view);
+        const res = await getCases(runKey, 'all');
         const sorted = sortCases(res.cases);
 
         if (initializedRef.current) {
@@ -81,10 +79,6 @@ export function CasesPage() {
         initializedRef.current = true;
 
         setData({ summary: res.summary, cases: sorted });
-        if (view === 'all') {
-          setTotalCasesKnown(sorted.length);
-          setMovingTotalKnown(sorted.reduce((sum, c) => sum + c.moving, 0));
-        }
       } catch (err) {
         if (err instanceof ApiError) {
           if (err.status === 401 || err.code === 'NOT_SIGNED_IN') {
@@ -109,7 +103,7 @@ export function CasesPage() {
         }
       }
     },
-    [runKey, view, navigate]
+    [runKey, navigate]
   );
 
   useEffect(() => {
@@ -148,26 +142,35 @@ export function CasesPage() {
   };
 
   const summary = data?.summary;
-  const totalCount = totalCasesKnown ?? selectedRun?.caseCount ?? data?.cases.length ?? 0;
-  const closedCount = summary ? Math.max(0, totalCount - summary.openCount) : 0;
-  const movingForBar =
-    movingTotalKnown ??
-    (summary ? Math.max(0, summary.reported - summary.frozen - summary.cashedOut) : 0);
+  const allCases = data?.cases ?? [];
+
+  const counts = useMemo<Record<CaseView, number>>(
+    () => ({
+      all: allCases.length,
+      urgent: allCases.filter((c) => c.urgent).length,
+      unsure: allCases.filter((c) => c.unsure).length,
+      open: allCases.filter((c) => c.status !== 'CLOSED').length,
+      closed: allCases.filter((c) => c.status === 'CLOSED').length,
+    }),
+    [allCases]
+  );
+
+  const visibleCases = useMemo(() => {
+    if (view === 'urgent') return allCases.filter((c) => c.urgent);
+    if (view === 'unsure') return allCases.filter((c) => c.unsure);
+    if (view === 'open') return allCases.filter((c) => c.status !== 'CLOSED');
+    if (view === 'closed') return allCases.filter((c) => c.status === 'CLOSED');
+    return allCases;
+  }, [allCases, view]);
+
+  const movingForBar = useMemo(
+    () => allCases.reduce((sum, c) => sum + c.moving, 0),
+    [allCases]
+  );
 
   const countForView = (v: CaseView): number | null => {
-    if (!summary) return null;
-    switch (v) {
-      case 'all':
-        return totalCount;
-      case 'urgent':
-        return summary.urgentCount;
-      case 'unsure':
-        return summary.unsureCount;
-      case 'open':
-        return summary.openCount;
-      case 'closed':
-        return closedCount;
-    }
+    if (!data) return null;
+    return counts[v];
   };
 
   return (
@@ -254,7 +257,7 @@ export function CasesPage() {
             </div>
           ))}
         </div>
-      ) : data && data.cases.length === 0 ? (
+      ) : data && visibleCases.length === 0 ? (
         <div className="empty-box">
           <p>{emptyMessageForView(view)}</p>
         </div>
@@ -278,7 +281,7 @@ export function CasesPage() {
                 </tr>
               </thead>
               <tbody>
-                {data.cases.map((c) => {
+                {visibleCases.map((c) => {
                   const href = caseUrl(c.id);
                   const isNew = newIds.has(c.id);
                   return (

@@ -79,29 +79,17 @@ export function CaseDetailPage() {
 
   const effectiveNodeId = pinnedNodeId ?? hoveredNodeId;
 
-  // Couple highlighted money map account to matching timeline steps
+  const hasStepLinks = useMemo(
+    () => Boolean(detail?.steps.some((s) => s.nodeIds && s.nodeIds.length > 0)),
+    [detail]
+  );
+
+  // Link map nodes to timeline steps only via optional steps[].nodeIds (pending backend approval)
   const highlightedStepIds = useMemo(() => {
     const matched = new Set<number>();
     if (!detail || !effectiveNodeId) return matched;
-
-    const node = detail.map.nodes.find((n) => n.id === effectiveNodeId);
-    if (!node) return matched;
-
-    const edgeRefs = detail.map.edges
-      .filter((e) => e.from === effectiveNodeId || e.to === effectiveNodeId)
-      .map((e) => e.ref);
-
-    const needles = [node.label, node.owner ?? '', ...edgeRefs].filter((s) => s.length >= 4);
-
     for (const step of detail.steps) {
-      const haystack = [
-        step.title,
-        step.result,
-        step.decision?.reason ?? '',
-        ...(step.decision?.evidence.map((e) => e.id) ?? []),
-      ].join(' ');
-
-      if (needles.some((needle) => haystack.includes(needle))) {
+      if (step.nodeIds?.includes(effectiveNodeId)) {
         matched.add(step.id);
       }
     }
@@ -183,6 +171,7 @@ export function CaseDetailPage() {
             map={detail.map}
             activeNodeId={hoveredNodeId}
             pinnedNodeId={pinnedNodeId}
+            hasStepLinks={hasStepLinks}
             onHoverNode={setHoveredNodeId}
             onTogglePin={(nodeId) =>
               setPinnedNodeId((prev) => (prev === nodeId ? null : nodeId))

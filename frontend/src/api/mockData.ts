@@ -169,6 +169,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           result: 'Verified account owner at Neon Bank',
           state: 'DONE',
           decision: null,
+          nodeIds: ['n1'], // pending backend approval
         },
         {
           id: 402,
@@ -178,6 +179,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           result: '92,000 Tk at NB-…6120, 50,000 Tk at DW-…3019',
           state: 'DONE',
           decision: null,
+          nodeIds: ['n1', 'n2', 'n3'], // pending backend approval
         },
         {
           id: 403,
@@ -195,6 +197,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           title: 'Froze 50,000 Tk at Doel Wallet',
           result: 'Accepted, permanent',
           state: 'DONE',
+          nodeIds: ['n3'], // pending backend approval
           decision: {
             level: 'HIGH',
             score: 5,
@@ -224,6 +227,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           title: 'Placed temporary freeze of 50,000 Tk at Neon Bank',
           result: 'Accepted, temporary — ends at 09:55',
           state: 'DONE',
+          nodeIds: ['n2'], // pending backend approval
           decision: {
             level: 'HIGH',
             score: 6,
@@ -254,6 +258,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           result: 'Waiting for police report or minute-24 renewal',
           state: 'WAITING',
           decision: null,
+          nodeIds: ['n2'], // pending backend approval
         },
       ],
       freezes: [
@@ -380,6 +385,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           result: '64,000 Tk still sitting untouched in OH-…7742',
           state: 'DONE',
           decision: null,
+          nodeIds: ['n1', 'n2'], // pending backend approval
         },
         {
           id: 303,
@@ -388,6 +394,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           title: 'Hold off freeze on OH-…7742 and watch account',
           result: 'Medium score (+3) — watching for outgoing movement',
           state: 'DONE',
+          nodeIds: ['n2'], // pending backend approval
           decision: {
             level: 'MEDIUM',
             score: 3,
@@ -431,6 +438,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           result: 'No outgoing transfers seen so far',
           state: 'WAITING',
           decision: null,
+          nodeIds: ['n2'], // pending backend approval
         },
       ],
       freezes: [],
@@ -556,6 +564,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           result: '48,000 Tk remains at NB-…3390; 24,000 Tk paid to Meghna Electronics',
           state: 'DONE',
           decision: null,
+          nodeIds: ['n1', 'n2', 'n3'], // pending backend approval
         },
         {
           id: 203,
@@ -564,6 +573,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           title: 'Froze 48,000 Tk at Neon Bank (NB-…3390)',
           result: 'Accepted, permanent after police report',
           state: 'DONE',
+          nodeIds: ['n2'], // pending backend approval
           decision: {
             level: 'HIGH',
             score: 5,
@@ -594,6 +604,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           title: 'Protected Meghna Electronics (NB-…7704) — no freeze',
           result: 'Low score (-1) — innocent merchant',
           state: 'DONE',
+          nodeIds: ['n3'], // pending backend approval
           decision: {
             level: 'LOW',
             score: -1,
@@ -779,6 +790,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           result: '18,000 Tk at NB-…6120, 50,000 Tk at DW-…9402, 26,000 Tk at OH-…5108, 24,000 Tk cash out',
           state: 'DONE',
           decision: null,
+          nodeIds: ['n1', 'n2', 'n3', 'n4', 'n5'], // pending backend approval
         },
         {
           id: 103,
@@ -787,6 +799,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           title: 'Froze 18,000 Tk at Neon Bank (NB-…6120)',
           result: 'Accepted, permanent',
           state: 'DONE',
+          nodeIds: ['n2'], // pending backend approval
           decision: {
             level: 'HIGH',
             score: 6,
@@ -815,6 +828,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           title: 'Froze 50,000 Tk at Doel Wallet (DW-…9402)',
           result: 'Accepted, permanent — 24,000 Tk already cashed out',
           state: 'DONE',
+          nodeIds: ['n3', 'n5'], // pending backend approval
           decision: {
             level: 'HIGH',
             score: 6,
@@ -840,6 +854,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           title: 'Froze 26,000 Tk at Old Harbour Bank (OH-…5108)',
           result: 'Accepted, permanent',
           state: 'DONE',
+          nodeIds: ['n4'], // pending backend approval
           decision: {
             level: 'HIGH',
             score: 5,
@@ -1009,6 +1024,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           title: 'Refused release — kept 18,000 Tk freeze active',
           result: 'High score (+6) — freeze kept',
           state: 'DONE',
+          nodeIds: ['n2'], // pending backend approval
           decision: {
             level: 'HIGH',
             score: 6,
@@ -1172,6 +1188,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           title: 'Froze 30,000 Tk at Doel Wallet (DW-…5521)',
           result: 'Accepted, permanent',
           state: 'DONE',
+          nodeIds: ['n2'], // pending backend approval
           decision: {
             level: 'HIGH',
             score: 4,
@@ -1197,6 +1214,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           title: 'Froze 25,000 Tk at Byte City Bank (BC-…7290)',
           result: 'Accepted, permanent',
           state: 'DONE',
+          nodeIds: ['n3'], // pending backend approval
           decision: {
             level: 'HIGH',
             score: 4,
@@ -1683,7 +1701,6 @@ export function mockSubmitCorrection(
   const correction: CaseCorrection = {
     stepId,
     note: note.trim(),
-    at: MOCK_RUNS[0].cityNow,
   };
   if (target) {
     target.correction = correction;

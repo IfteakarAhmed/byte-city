@@ -187,6 +187,7 @@ export interface CaseStep {
   result: string;
   state: StepState;
   decision: StepDecision | null;
+  nodeIds?: string[]; // pending backend approval
 }
 
 export type FreezeKind = 'PERMANENT' | 'TEMPORARY';
@@ -215,7 +216,6 @@ export interface CaseReply {
 export interface CaseCorrection {
   stepId: number;
   note: string;
-  at?: string;
 }
 
 export interface CaseDetail extends Omit<CaseListItem, 'unsure'> {

@@ -6,6 +6,7 @@ interface MoneyMapProps {
   map: MoneyMapData;
   activeNodeId: string | null;
   pinnedNodeId: string | null;
+  hasStepLinks: boolean;
   onHoverNode: (nodeId: string | null) => void;
   onTogglePin: (nodeId: string) => void;
   onClearPin: () => void;
@@ -22,7 +23,6 @@ interface PositionedNode {
   x: number;
   y: number;
   sentTotal: number;
-  allOutgoingCash: boolean;
 }
 
 const BOX_W = 192;
@@ -116,13 +116,13 @@ function getConnectedPath(
   return { nodeIds, edgeKeys };
 }
 
-function nodeFigures(node: MapNode, sentTotal: number, allOutgoingCash: boolean) {
+function nodeFigures(node: MapNode, sentTotal: number) {
   if (node.role === 'VICTIM') {
     const text = sentTotal > 0 ? `Sent ${formatTk(sentTotal)}` : 'Victim account';
     return {
       frozen: 0,
       moving: 0,
-      gone: 0,
+      passedOn: 0,
       lines: [{ text, color: '#14211F' }] as FigureLine[],
       summary: text,
     };
@@ -132,7 +132,7 @@ function nodeFigures(node: MapNode, sentTotal: number, allOutgoingCash: boolean)
     return {
       frozen: 0,
       moving: 0,
-      gone: node.received,
+      passedOn: node.received,
       lines: [{ text, color: '#B3261E' }] as FigureLine[],
       summary: `Taken as cash · ${formatTk(node.received)}`,
     };
@@ -142,7 +142,7 @@ function nodeFigures(node: MapNode, sentTotal: number, allOutgoingCash: boolean)
     return {
       frozen: 0,
       moving: 0,
-      gone: 0,
+      passedOn: 0,
       lines: [{ text, color: '#2B7A3F' }] as FigureLine[],
       summary: text,
     };
@@ -150,7 +150,7 @@ function nodeFigures(node: MapNode, sentTotal: number, allOutgoingCash: boolean)
 
   const frozen = Math.max(0, node.frozen);
   const moving = Math.max(0, node.held - node.frozen);
-  const gone = Math.max(0, node.received - node.held);
+  const passedOn = Math.max(0, node.received - node.held);
 
   const lines: FigureLine[] = [];
   if (frozen > 0) {
@@ -159,10 +159,10 @@ function nodeFigures(node: MapNode, sentTotal: number, allOutgoingCash: boolean)
   if (moving > 0) {
     lines.push({ text: `Moving ${formatTk(moving)}`, color: '#A85B00' });
   }
-  if (gone > 0) {
+  if (passedOn > 0) {
     lines.push({
-      text: allOutgoingCash ? `Cash out ${formatTk(gone)}` : `Forwarded ${formatTk(gone)}`,
-      color: allOutgoingCash ? '#B3261E' : '#566461',
+      text: `Passed on ${formatTk(passedOn)}`,
+      color: '#566461',
     });
   }
   if (lines.length === 0) {
@@ -172,7 +172,7 @@ function nodeFigures(node: MapNode, sentTotal: number, allOutgoingCash: boolean)
   return {
     frozen,
     moving,
-    gone,
+    passedOn,
     lines: lines.slice(0, 2),
     summary: lines.map((l) => l.text).join(' · '),
   };
@@ -182,6 +182,7 @@ export function MoneyMap({
   map,
   activeNodeId,
   pinnedNodeId,
+  hasStepLinks,
   onHoverNode,
   onTogglePin,
   onClearPin,
@@ -204,9 +205,6 @@ export function MoneyMap({
     const totalW =
       colIndices.length * BOX_W + Math.max(0, colIndices.length - 1) * COL_GAP + PAD_X * 2;
 
-    const nodeLookup = new Map<string, MapNode>();
-    for (const n of map.nodes) nodeLookup.set(n.id, n);
-
     const positioned = new Map<string, PositionedNode>();
 
     colIndices.forEach((colKey, visualColIdx) => {
@@ -219,8 +217,6 @@ export function MoneyMap({
         const y = startY + rowIdx * (BOX_H + ROW_GAP);
         const outgoing = map.edges.filter((e) => e.from === node.id);
         const sentTotal = outgoing.reduce((s, e) => s + e.amount, 0);
-        const allOutgoingCash =
-          outgoing.length > 0 && outgoing.every((e) => nodeLookup.get(e.to)?.role === 'CASH');
 
         positioned.set(node.id, {
           node,
@@ -228,7 +224,6 @@ export function MoneyMap({
           x,
           y,
           sentTotal,
-          allOutgoingCash,
         });
       });
     });
@@ -283,7 +278,7 @@ export function MoneyMap({
           </span>
           <span className="money-map-legend-item">
             <span className="legend-swatch gone" aria-hidden="true" />
-            Forwarded
+            Passed on
           </span>
           <span className="money-map-legend-item">
             <span className="legend-swatch lost" aria-hidden="true" />
@@ -313,7 +308,6 @@ export function MoneyMap({
 
             const edgeKey = `${edge.from}->${edge.to}:${edge.ref}`;
             const isHighlighted = !hasHighlight || hlEdges.has(edgeKey);
-            const isCashEdge = to.node.role === 'CASH';
 
             const x1 = from.x + BOX_W;
             const y1 = from.y + BOX_H / 2;
@@ -324,11 +318,8 @@ export function MoneyMap({
 
             // Thickness proportional to transfer amount (2.5px to 10px)
             const strokeW = 2.5 + (edge.amount / layout.maxEdgeAmount) * 7.5;
-            const strokeColor = isCashEdge
-              ? '#B3261E'
-              : hasHighlight && hlEdges.has(edgeKey)
-                ? '#0B5D57'
-                : '#83938F';
+            const strokeColor =
+              hasHighlight && hlEdges.has(edgeKey) ? '#0B5D57' : '#83938F';
 
             const midX = 0.125 * x1 + 0.375 * (x1 + dx) + 0.375 * (x2 - dx) + 0.125 * x2;
             const midY = 0.125 * y1 + 0.375 * y1 + 0.375 * y2 + 0.125 * y2;
@@ -361,7 +352,7 @@ export function MoneyMap({
                   height={pillH}
                   rx={4}
                   fill="#FFFFFF"
-                  stroke={isCashEdge ? 'rgba(179, 38, 30, 0.35)' : '#DCE3E0'}
+                  stroke="#DCE3E0"
                   strokeWidth={1}
                 />
                 <text
@@ -370,7 +361,7 @@ export function MoneyMap({
                   textAnchor="middle"
                   fontSize="13.5"
                   fontWeight="600"
-                  fill={isCashEdge ? '#B3261E' : '#14211F'}
+                  fill="#14211F"
                   style={{ fontVariantNumeric: 'tabular-nums' }}
                 >
                   {labelText}
@@ -381,14 +372,14 @@ export function MoneyMap({
 
           {/* Account Boxes */}
           {[...layout.positioned.values()].map((pos) => {
-            const { node, x, y, sentTotal, allOutgoingCash } = pos;
+            const { node, x, y, sentTotal } = pos;
             const isHighlighted = !hasHighlight || hlNodes.has(node.id);
             const isSelected = effectiveId === node.id;
             const isBystander = node.role === 'BYSTANDER';
             const isCash = node.role === 'CASH';
             const isVictim = node.role === 'VICTIM';
 
-            const figures = nodeFigures(node, sentTotal, allOutgoingCash);
+            const figures = nodeFigures(node, sentTotal);
             const barW = BOX_W - 24;
             const barX = x + 12;
             const barY = y + 76;
@@ -397,9 +388,9 @@ export function MoneyMap({
             const denom = Math.max(node.received, node.held, 1);
             const frozenW = figures.frozen > 0 ? Math.max(4, (figures.frozen / denom) * barW) : 0;
             const movingW = figures.moving > 0 ? Math.max(4, (figures.moving / denom) * barW) : 0;
-            const goneW =
-              figures.gone > 0
-                ? Math.max(4, Math.min(barW - frozenW - movingW, (figures.gone / denom) * barW))
+            const passedOnW =
+              figures.passedOn > 0
+                ? Math.max(4, Math.min(barW - frozenW - movingW, (figures.passedOn / denom) * barW))
                 : 0;
 
             const fillColor = isCash ? '#FDF2F2' : '#FFFFFF';
@@ -551,14 +542,14 @@ export function MoneyMap({
                         fill="#A85B00"
                       />
                     )}
-                    {goneW > 0 && (
+                    {passedOnW > 0 && (
                       <rect
                         x={barX + frozenW + movingW}
                         y={barY}
-                        width={goneW}
+                        width={passedOnW}
                         height={barH}
                         rx={2}
-                        fill={allOutgoingCash ? '#B3261E' : '#B9C4C0'}
+                        fill="#B9C4C0"
                       />
                     )}
                   </>
@@ -587,9 +578,9 @@ export function MoneyMap({
       {/* Phone view: indented list */}
       <div className="money-map-mobile" aria-label="Account transfer flow list">
         {layout.orderedMobile.map((pos) => {
-          const { node, col, sentTotal, allOutgoingCash } = pos;
+          const { node, col, sentTotal } = pos;
           const incomingEdges = map.edges.filter((e) => e.to === node.id);
-          const figures = nodeFigures(node, sentTotal, allOutgoingCash);
+          const figures = nodeFigures(node, sentTotal);
           const isHighlighted = !hasHighlight || hlNodes.has(node.id);
           const isSelected = effectiveId === node.id;
           const denom = Math.max(node.received, node.held, 1);
@@ -651,11 +642,11 @@ export function MoneyMap({
                           }}
                         />
                       )}
-                      {figures.gone > 0 && (
+                      {figures.passedOn > 0 && (
                         <div
                           style={{
-                            width: `${(figures.gone / denom) * 100}%`,
-                            backgroundColor: allOutgoingCash ? 'var(--lost)' : '#B9C4C0',
+                            width: `${(figures.passedOn / denom) * 100}%`,
+                            backgroundColor: '#B9C4C0',
                           }}
                         />
                       )}
@@ -700,7 +691,9 @@ export function MoneyMap({
           </>
         ) : (
           <span>
-            Select an account to highlight its money trail and matching steps below.
+            {hasStepLinks
+              ? 'Select an account to highlight its money trail and matching steps below.'
+              : 'Select an account to highlight its money trail.'}
           </span>
         )}
       </div>
