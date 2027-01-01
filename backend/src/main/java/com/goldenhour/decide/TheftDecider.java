@@ -8,6 +8,8 @@ import com.goldenhour.rules.EvidenceKind;
 import com.goldenhour.rules.RuleBook;
 import com.goldenhour.rules.RuleChoice;
 import com.goldenhour.rules.RuleQuery;
+import com.goldenhour.rules.Usual;
+import com.goldenhour.trace.Entry;
 import com.goldenhour.trace.Flow;
 import com.goldenhour.trace.Ledger;
 import com.goldenhour.trace.Place;
@@ -69,7 +71,7 @@ public final class TheftDecider {
         Set<String> stopAt = new HashSet<>(victims(c));
         while (true) {
             Trace trace = trace(c, stopAt);
-            Map<String, Score> scores = scores(c, trace, new Scorer(rules, book));
+            Map<String, Score> scores = scores(c, trace, book);
             Set<String> bystanders = scores.entrySet().stream().filter(e -> e.getValue().bystander())
                     .map(Map.Entry::getKey).collect(toCollection(HashSet::new));
             if (!stopAt.addAll(bystanders)) {
@@ -102,20 +104,22 @@ public final class TheftDecider {
     }
 
     /** Hop by hop, because a later account's score depends on the one that paid it. */
-    private Map<String, Score> scores(TheftCase c, Trace trace, Scorer scorer) {
+    private Map<String, Score> scores(TheftCase c, Trace trace, RuleBook book) {
+        Scorer scorer = new Scorer(rules, book);
         Map<String, Score> scores = new LinkedHashMap<>();
         for (Place p : onTrail(c, trace)) {
             Holder holder = c.holders().get(p.accountId());
             if (holder != null) {
                 boolean paidByHigh = p.payers().stream().map(scores::get)
                         .anyMatch(s -> s != null && s.level() == Level.HIGH);
-                scores.put(p.accountId(), scorer.score(situation(c, trace, p, holder, paidByHigh)));
+                scores.put(p.accountId(), scorer.score(situation(c, book, trace, p, holder, paidByHigh)));
             }
         }
         return scores;
     }
 
-    private Situation situation(TheftCase c, Trace trace, Place p, Holder holder, boolean paidByHigh) {
+    private Situation situation(TheftCase c, RuleBook book, Trace trace, Place p, Holder holder,
+                                boolean paidByHigh) {
         Ledger ledger = c.ledgers().get(p.accountId());
         List<Theft> direct = c.thefts().stream().filter(t -> t.toAccount().equals(p.accountId())).toList();
         Ledger victim = direct.isEmpty() ? null : c.ledgers().get(direct.getFirst().fromAccount());
@@ -125,7 +129,7 @@ public final class TheftDecider {
                 c.story().fitsTrick(), otherVictim(c, holder), paidByHigh,
                 history.firstTimeSenders(ledger, c.now()), regular(trace, p, ledger),
                 trace.places().stream().anyMatch(o -> holder.samePhoneAs().contains(o.accountId())),
-                toUniversity(c, trace, p), c.now());
+                toUniversity(c, trace, p), ordinarySize(c, book, p, holder, ledger), c.now());
     }
 
     private static boolean otherVictim(TheftCase c, Holder holder) {
@@ -141,6 +145,17 @@ public final class TheftDecider {
                 .max(Comparator.comparingLong(Flow::stolen))
                 .flatMap(f -> ledger.newestFirst().stream().filter(e -> e.ref().equals(f.ref())).findFirst())
                 .filter(e -> history.regular(ledger, e)).isPresent();
+    }
+
+    /** Judged on the largest transfer that brought stolen money. */
+    private Boolean ordinarySize(TheftCase c, RuleBook book, Place p, Holder holder, Ledger ledger) {
+        if (ledger == null) {
+            return null;
+        }
+        long usual = book.usual(holder.bank(), holder.type(), false, c.now()).map(Usual::largestPayment).orElse(0L);
+        return ledger.newestFirst().stream().filter(e -> e.in() && p.refs().contains(e.ref()))
+                .max(Comparator.comparingLong(Entry::amount))
+                .map(e -> history.ordinarySize(ledger, e, usual)).orElse(null);
     }
 
     private static boolean toUniversity(TheftCase c, Trace trace, Place p) {

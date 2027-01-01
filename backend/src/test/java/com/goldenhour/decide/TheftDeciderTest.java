@@ -80,6 +80,7 @@ class TheftDeciderTest {
     void anHonestShopThatSoldAPhoneIsProtected() {
         city.account("NB-7001", "STUDENT", 0, 5_000, 6_000, 5_000)
                 .account("OH-8001", "BUSINESS", 60_000, 300_000, 280_000, 320_000);
+        city.pay(NIGHT.minusMonths(1), "OH-6901", "OH-8001", 40_000);
         city.steal(0, "NB-7001", 60_000);
         city.pay(4, "NB-7001", "OH-8001", 45_000);
 
@@ -88,6 +89,113 @@ class TheftDeciderTest {
         assertEquals(Action.PROTECT, shop.action());
         assertEquals(Level.LOW, shop.level());
         assertTrue(signals(shop).containsAll(Set.of(SignalKind.PAID_BY_HIGH, SignalKind.STEADY_BUSINESS)));
+    }
+
+    /** An established shop whose largest earlier payment was 30,000. */
+    private void shop(String id) {
+        city.account(id, "BUSINESS", 60_000, 100_000, 90_000, 110_000);
+        city.pay(NIGHT.minusMonths(1), "OH-6901", id, 30_000);
+    }
+
+    @Test
+    void theShopSignalNeedsAPaymentOfOrdinarySize() {
+        shop("OH-8001");
+        shop("OH-8002");
+        city.steal(0, "OH-8001", 45_000);
+        city.steal(1, "OH-8002", 45_001);
+
+        assertEquals(Action.PROTECT, about("OH-8001").action());
+        assertTrue(signals(about("OH-8001")).contains(SignalKind.STEADY_BUSINESS));
+        assertFalse(signals(about("OH-8002")).contains(SignalKind.STEADY_BUSINESS));
+        assertEquals(Action.WATCH, about("OH-8002").action());
+    }
+
+    @Test
+    void aHugePaymentAloneNeverMakesAnEstablishedShopHigh() {
+        shop("OH-8001");
+        city.steal(0, "OH-8001", 400_000);
+
+        Decision d = about("OH-8001");
+
+        assertTrue(d.score() >= 4, "the cap must be what keeps it Medium");
+        assertEquals(Level.MEDIUM, d.level());
+        assertEquals(Action.WATCH, d.action());
+        assertTrue(d.unsure().stream().anyMatch(u -> u.contains("counts as Medium")));
+    }
+
+    @Test
+    void theCappedShopIsFrozenWhenTheMoneyStartsToLeave() {
+        shop("OH-8001");
+        city.steal(0, "OH-8001", 400_000);
+        city.pay(5, "OH-8001", "CASH", 50_000);
+
+        Decision d = about("OH-8001");
+
+        assertEquals(Level.MEDIUM, d.level());
+        assertEquals(Action.FREEZE, d.action());
+        assertEquals(350_000, d.amount());
+    }
+
+    @Test
+    void fastExitLiftsTheCap() {
+        shop("OH-8001");
+        city.steal(0, "OH-8001", 400_000);
+        city.pay(5, "OH-8001", "CASH", 250_000);
+
+        assertEquals(Level.HIGH, about("OH-8001").level());
+        assertEquals(Action.FREEZE, about("OH-8001").action());
+    }
+
+    @Test
+    void anotherVictimLiftsTheCap() {
+        shop("OH-8001");
+        city.steal(0, "OH-8001", 400_000);
+        city.reportedBy("C-of-DW-9100", "TX-OTHER", "OH-8001");
+
+        assertEquals(Level.HIGH, about("OH-8001").level());
+        assertEquals(Action.FREEZE, about("OH-8001").action());
+    }
+
+    @Test
+    void aNewOrUnsteadyBusinessGetsNoCap() {
+        shop("OH-8001");
+        city.opened("OH-8001", NIGHT.toLocalDate().minusDays(60));
+        city.account("OH-8002", "BUSINESS", 0, 100_000, 2_000, 60_000);
+        city.pay(NIGHT.minusMonths(1), "OH-6901", "OH-8002", 30_000);
+        city.steal(0, "OH-8001", 400_000);
+        city.steal(1, "OH-8002", 400_000);
+
+        assertEquals(Level.HIGH, about("OH-8001").level());
+        assertEquals(Level.HIGH, about("OH-8002").level());
+    }
+
+    @Test
+    void aPersonalAccountGetsNoCap() {
+        city.account("OH-8003", "PERSONAL", 60_000, 50_000, 48_000, 52_000);
+        city.steal(0, "OH-8003", 400_000);
+
+        assertEquals(Level.HIGH, about("OH-8003").level());
+    }
+
+    @Test
+    void aLargePaymentOfTheSameNightDoesNotMakeTheNextOneOrdinary() {
+        shop("OH-8001");
+        city.pay(-5, "DW-3002", "OH-8001", 50_000);
+        city.steal(0, "OH-8001", 50_000);
+
+        assertFalse(signals(about("OH-8001")).contains(SignalKind.STEADY_BUSINESS));
+    }
+
+    @Test
+    void aShopWhoseEarlierPaymentsWeCannotSeeStaysProtectedAndWeSaySo() {
+        city.unconnected("SKY").account("SK-8001", "BUSINESS", 0, 100_000, 90_000, 110_000);
+        city.steal(0, "SK-8001", 45_000);
+        city.pay(5, "SK-8001", "CASH", 5_000);
+
+        Decision d = about("SK-8001");
+
+        assertEquals(Action.PROTECT, d.action());
+        assertTrue(d.unsure().stream().anyMatch(u -> u.contains("earlier payments, so we cannot judge")));
     }
 
     @Test

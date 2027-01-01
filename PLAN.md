@@ -212,13 +212,15 @@ Points live in `decision.yml`. It is a score, not a probability.
 | Opened in the last 90 days, or almost no history | +1 |
 | SIM changed in the last 72 hours, or phone shared with another account on the trail, **only together with** fast exit | +1 |
 | Hop 1: the victim has paid this account before | −3 |
-| A business with steady months and ordinary payments, and the money stays | −3 |
+| A business with steady months and a payment of ordinary size, and the money stays | −3 |
 | An agent with money flowing both ways and a small commission | −3 |
 | A regular salary, rent, tuition or family pattern that fits its history | −2 |
 
 - `dealt_before` helps the holder on hop 1 only. Between two suspects it proves nothing good.
 - **A long history is not a free pass.** Accounts get sold (BC-C08). Age gives no minus points by itself.
 - A Neon student may receive up to 60,000 Tk a month until 31 January **if the money goes on to a university** (NB-C16).
+- **Ordinary size** for a business: at most 1.5 times its largest payment from before that night. A larger one gets no −3. If we cannot see earlier payments, the −3 stays and we write down that we could not judge the size.
+- **An established business is at most Medium** (CN-03 part 3): steady months, not new, and the money stays. One large sale must never make it High. So we watch and ask, and freeze if the money starts to leave. This cap does not apply when there is fast exit, or when another victim reported the same account.
 - A payment note is written by the sender, so it is only a hint.
 
 ### Step 3: act
@@ -270,7 +272,7 @@ If a caller is not the owner and the owner is not confirmed, freeze only at High
 3. Is it money from one of our own theft cases, or did it come from an account on a trail? Then refuse. A mule also owns the account and also knows its transfers.
    - **One exception, an honest shop** (CN-03 part 3): its money may not stay frozen, even if the buyer's money was stolen. All of these must be true: a **business** account, steady earlier months, not new (90 days, or almost no history), a payment of ordinary size for it, the money has not left fast, and the holder scores Low. Steps 1, 4 and 5 still apply.
    - The account type alone is not enough. A personal account that says it is a shop does not qualify, and neither does an agent. If we cannot see the shop's earlier payments, the size is not proven and we refuse.
-4. Ask `SOURCE_OF_MONEY` and compare it with the records: has this employer, customer or relative paid before, not only the same night? Is it ordinary for this account? A steady business or a real agent does not need a sender who paid before.
+4. Ask `SOURCE_OF_MONEY` and compare it with the records: has this employer, customer or relative paid before, not only the same night? Is it ordinary for this account? A steady business with a payment of ordinary size, or a real agent, does not need a sender who paid before.
 5. Story and records agree, and the holder scores Low: release, with the trace, account check and statement. Otherwise refuse and explain.
 
 Look at the old freeze's `basis` as well. A freeze under a document without force is a reason to look closer, not a reason to release by itself.

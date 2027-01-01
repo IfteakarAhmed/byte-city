@@ -9,5 +9,5 @@ import java.time.OffsetDateTime;
 record Situation(Holder holder, int hop, long received, long leftFast, History.Dealing dealing,
                  Boolean largestInMonths, Boolean fitsTrick, boolean otherVictim, boolean paidByHigh,
                  int firstTimeSenders, boolean regularPattern, boolean phoneOnTrail, boolean toUniversity,
-                 OffsetDateTime now) {
+                 Boolean ordinarySize, OffsetDateTime now) {
 }

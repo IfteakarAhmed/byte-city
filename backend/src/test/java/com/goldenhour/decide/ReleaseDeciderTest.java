@@ -174,6 +174,17 @@ class ReleaseDeciderTest {
     }
 
     @Test
+    void anEstablishedShopNeedsNoKnownSenderForAnOrdinaryPayment() {
+        stolenPaymentTo("OH-8001", "BUSINESS", 42_000, 300_000, 280_000, 320_000);
+        stolen = Set.of();
+        assertEquals(Action.RELEASE, decide(42_000).action());
+
+        stolenPaymentTo("OH-8002", "BUSINESS", 60_000, 300_000, 280_000, 320_000);
+        stolen = Set.of();
+        assertEquals(Action.REFUSE_RELEASE, decide(60_000).action());
+    }
+
+    @Test
     void theShopMustStillExplainThePaymentTruthfully() {
         stolenPaymentTo("OH-8001", "BUSINESS", 42_000, 300_000, 280_000, 320_000);
         source = null;

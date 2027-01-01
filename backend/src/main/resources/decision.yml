@@ -21,7 +21,7 @@ decision:
   # What the words in the plan mean in numbers
   fast-exit-minutes: 30
   fast-exit-share: 0.5         # "most" is more than this share of the stolen money
-  far-above-range: 1.5         # times the bank's usual monthly total
+  far-above-range: 1.5         # times the usual monthly total, or times the largest usual or earlier payment
   far-above-own-months: 2.0    # times the account's own best earlier month
   steady-months: 3             # earlier months needed before a business or an agent can be called steady
   steady-spread: 2.0           # best month is at most this many times the weakest

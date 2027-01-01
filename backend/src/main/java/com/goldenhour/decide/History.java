@@ -88,6 +88,21 @@ final class History {
                 .distinct().count() >= rules.regularMonths();
     }
 
+    /**
+     * Is this payment of a size the account knows? Null when neither the bank's range (0 if it gives none) nor
+     * an earlier payment can be seen. Payments of the same night are no history: they can be part of the theft.
+     */
+    Boolean ordinarySize(Ledger ledger, Entry payment, long usualLargest) {
+        long known = Math.max(usualLargest,
+                earlierPayments(ledger, payment).stream().mapToLong(Entry::amount).max().orElse(0));
+        return known == 0 ? null : payment.amount() <= known * rules.farAboveRange();
+    }
+
+    List<Entry> earlierPayments(Ledger ledger, Entry payment) {
+        OffsetDateTime night = nightBefore(payment.at());
+        return ledger.newestFirst().stream().filter(e -> e.in() && e.at().isBefore(night)).toList();
+    }
+
     OffsetDateTime nightBefore(OffsetDateTime at) {
         return at.minus(Duration.ofHours(rules.nightHours()));
     }

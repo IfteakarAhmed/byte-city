@@ -39,13 +39,23 @@ final class Scorer {
                 && !BUSINESS.equals(s.holder().type()), SignalKind.FIRST_TIME_SENDERS);
         add(found, newAccount(s), SignalKind.NEW_ACCOUNT);
         add(found, fastExit && (freshSim(s) || s.phoneOnTrail()), SignalKind.SIM_OR_PHONE_WITH_FAST_EXIT);
-        add(found, !farAbove && !fastExit && steadyBusiness(s), SignalKind.STEADY_BUSINESS);
+        boolean steadyBusiness = !fastExit && steadyBusiness(s);
+        add(found, steadyBusiness && !farAbove && !Boolean.FALSE.equals(s.ordinarySize()), SignalKind.STEADY_BUSINESS);
+        if (steadyBusiness && s.ordinarySize() == null) {
+            unsure.add("We could not see this business's earlier payments, so we cannot judge the payment's size");
+        }
         add(found, agent, SignalKind.REAL_AGENT);
         add(found, s.regularPattern(), SignalKind.REGULAR_PATTERN);
 
         List<Signal> signals = found.stream().map(rules::signal).toList();
         int points = signals.stream().mapToInt(Signal::points).sum();
-        return new Score(rules.level(points), points, signals, unsure);
+        Level level = rules.level(points);
+        // CN-03 part 3: a large sale alone must not freeze an honest shop.
+        if (level == Level.HIGH && steadyBusiness && !s.otherVictim() && !found.contains(SignalKind.NEW_ACCOUNT)) {
+            level = Level.MEDIUM;
+            unsure.add("The points say High, but an established business that keeps the money counts as Medium");
+        }
+        return new Score(level, points, signals, unsure);
     }
 
     /** These describe the first payment, so they say nothing about a holder further down the trail. */

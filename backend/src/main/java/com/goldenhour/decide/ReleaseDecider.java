@@ -152,7 +152,7 @@ public final class ReleaseDecider {
         return new Scorer(rules, book).score(new Situation(c.holder(), 0, place.received(),
                 place.leftWithin(rules.fastExit()), null, null, null, c.trailAccounts().contains(account), false,
                 history.firstTimeSenders(c.ledger(), c.now()), history.regular(c.ledger(), payment), false, false,
-                c.now()));
+                ordinarySize(c, book, payment), c.now()));
     }
 
     /**
@@ -161,20 +161,13 @@ public final class ReleaseDecider {
      */
     private boolean establishedShop(ReleaseCase c, RuleBook book, Entry payment, Score score) {
         return score.level() == Level.LOW && score.has(SignalKind.STEADY_BUSINESS)
-                && !score.has(SignalKind.NEW_ACCOUNT) && ordinarySize(c, book, payment);
+                && !score.has(SignalKind.NEW_ACCOUNT) && Boolean.TRUE.equals(ordinarySize(c, book, payment));
     }
 
-    /** Not proven, and so false, when neither the bank's range nor an earlier payment can be seen. */
-    private boolean ordinarySize(ReleaseCase c, RuleBook book, Entry payment) {
+    /** Null when it cannot be judged. */
+    private Boolean ordinarySize(ReleaseCase c, RuleBook book, Entry payment) {
         long usual = book.usual(c.holder().bank(), c.holder().type(), false, c.now()).map(Usual::largestPayment).orElse(0L);
-        long largest = earlierPayments(c, payment).stream().mapToLong(Entry::amount).max().orElse(0);
-        return payment.amount() <= Math.max(usual, largest) * rules.farAboveRange();
-    }
-
-    /** Payments of the same night are no history: they can be part of the same theft. */
-    private List<Entry> earlierPayments(ReleaseCase c, Entry payment) {
-        OffsetDateTime night = history.nightBefore(payment.at());
-        return c.ledger().newestFirst().stream().filter(e -> e.in() && e.at().isBefore(night)).toList();
+        return history.ordinarySize(c.ledger(), payment, usual);
     }
 
     /** Why the explanation and the records do not fit. Empty when they do. */
@@ -189,12 +182,12 @@ public final class ReleaseDecider {
             return Optional.empty();
         }
         boolean paidBefore = Boolean.TRUE.equals(payment.dealtBefore())
-                || payment.other() != null && earlierPayments(c, payment).stream()
+                || payment.other() != null && history.earlierPayments(c.ledger(), payment).stream()
                         .anyMatch(e -> payment.other().equals(e.other()));
         if (!paidBefore) {
             return Optional.of("The sender never paid this account before, so the records do not support the story");
         }
-        return ordinarySize(c, book, payment) ? Optional.empty()
+        return Boolean.TRUE.equals(ordinarySize(c, book, payment)) ? Optional.empty()
                 : Optional.of("The payment is far larger than is ordinary for this account");
     }
 

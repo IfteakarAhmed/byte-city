@@ -13,7 +13,7 @@ public enum SignalKind {
     NEW_ACCOUNT("The account is new or has almost no history"),
     SIM_OR_PHONE_WITH_FAST_EXIT("A fresh SIM or a phone shared on the trail, together with money leaving fast"),
     PAID_BEFORE("The victim has paid this account before"),
-    STEADY_BUSINESS("A business with steady months, and the money stays"),
+    STEADY_BUSINESS("A business with steady months and a payment of ordinary size, and the money stays"),
     REAL_AGENT("An agent with money flowing both ways and a small commission"),
     REGULAR_PATTERN("The payment fits a regular pattern in the account's history");
 
