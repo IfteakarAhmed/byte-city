@@ -58,18 +58,18 @@ public class ActionLog {
                 .param(actionRowId).query(ActionLog::row).optional();
     }
 
-    /** Due rows in one state. An UNKNOWN row that the bank confirmed only waits for its result. */
+    /** Due rows in one state. */
     List<Action> due(CaseRef ref, Action.State state) {
         return db.sql("""
                         SELECT * FROM actions WHERE run_key = ? AND case_id = ? AND state = ?
-                          AND next_try_at <= now() AND NOT received_by_bank ORDER BY id""")
+                          AND next_try_at <= now() ORDER BY id""")
                 .params(ref.runKey(), ref.caseId(), state.name()).query(ActionLog::row).list();
     }
 
     List<CaseRef> casesWithDueWork(String runKey) {
         return db.sql("""
                         SELECT DISTINCT case_id FROM actions WHERE run_key = ? AND state IN ('PLANNED', 'UNKNOWN')
-                          AND next_try_at <= now() AND NOT received_by_bank""")
+                          AND next_try_at <= now()""")
                 .param(runKey).query(Long.class).list().stream().map(id -> new CaseRef(runKey, id)).toList();
     }
 
@@ -138,8 +138,10 @@ public class ActionLog {
                 .param(action.id()).update();
     }
 
-    void confirmedReceived(Action action) {
+    /** The bank has it. After a lost answer no event brings the result, so we must keep looking for it. */
+    void confirmedReceived(Action action, Duration lookAgain) {
         db.sql("UPDATE actions SET received_by_bank = true WHERE id = ?").param(action.id()).update();
+        checkLater(action, lookAgain);
         countResolved(action);
     }
 

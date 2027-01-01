@@ -17,13 +17,17 @@ import org.springframework.stereotype.Component;
 
 /**
  * Finds out what happened to an UNKNOWN action: look for it among the case's actions, then (freezes
- * only) among the account's freezes and the banks' received requests. Not found: send again, same key.
+ * only) among the account's freezes and the banks' received requests. Not found: send again, same key. Received but
+ * not answered: look once a city minute, because the city sends no result event for a request whose answer got lost.
  */
 @Component
 class Recovery {
     private static final Logger log = LoggerFactory.getLogger(Recovery.class);
     // Our city clock is an estimate, so start times are compared loosely.
     private static final Duration CLOCK_SLACK = Duration.ofMinutes(3);
+    // City time. A bank usually answers a freeze request in 6 minutes. A refusal shows only in the list of requests.
+    private static final Duration ANSWER_EXPECTED = Duration.ofMinutes(7);
+    private static final Duration LIST_AGAIN = Duration.ofMinutes(4);
 
     private final CityClient city;
     private final ActionLog actions;
@@ -113,15 +117,39 @@ class Recovery {
                     new Intent("LIST:" + action.intentKey(), new NewAction.ListRequests()), action.id());
             actions.checkLater(action, settings.unknownDelay());
         } else if (check.get().state() == Action.State.DONE) {
-            readRequests(action, check.get().result(), account, amount, basis);
-        } else if (check.get().state() == Action.State.REJECTED) {
+            if (answerIsLate(run, action, check.get())) {
+                listAgain(action);
+            } else {
+                readRequests(run, action, check.get().result(), account, amount, basis);
+            }
+        } else if (check.get().state() == Action.State.REJECTED && !action.receivedByBank()) {
             actions.resend(action);
         } else {
             actions.checkLater(action, settings.unknownDelay());
         }
     }
 
-    private void readRequests(Action action, JsonNode listed, String account, long amount, String basis) {
+    /** The bank had it, but by now it should have answered, and our list is from before that. */
+    private static boolean answerIsLate(Run run, Action action, Action list) {
+        OffsetDateTime now = run.cityNow();
+        return action.receivedByBank() && action.citySentAt() != null && list.citySentAt() != null
+                && now.isAfter(action.citySentAt().plus(ANSWER_EXPECTED)) && now.isAfter(list.citySentAt().plus(LIST_AGAIN));
+    }
+
+    private void listAgain(Action action) {
+        long lists = actions.ofCase(action.ref()).stream()
+                .filter(a -> Objects.equals(a.checksAction(), action.id())).count();
+        actions.planCheck(action.ref(), new Intent("LIST:" + action.intentKey() + ":" + (lists + 1),
+                new NewAction.ListRequests()), action.id());
+        actions.checkLater(action, settings.unknownDelay());
+    }
+
+    private Duration cityMinute(Run run) {
+        Duration minute = Duration.ofSeconds(run.secondsPerMinute());
+        return minute.compareTo(settings.unknownDelay()) > 0 ? minute : settings.unknownDelay();
+    }
+
+    private void readRequests(Run run, Action action, JsonNode listed, String account, long amount, String basis) {
         for (JsonNode sent : listed.path("requests")) {
             boolean same = sent.path("account_id").asText().equals(account)
                     && sent.path("amount").asLong() == amount
@@ -137,7 +165,7 @@ class Recovery {
                 }
                 case "REJECTED" ->
                         actions.finish(action, Action.State.REJECTED, sent.path("reason").asText(null), sent);
-                default -> actions.confirmedReceived(action);
+                default -> actions.confirmedReceived(action, cityMinute(run));
             }
             return;
         }

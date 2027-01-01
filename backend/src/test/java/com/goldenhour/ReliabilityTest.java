@@ -188,6 +188,54 @@ class ReliabilityTest {
         assertEquals("XX-1", freezes.get(0).body().path("account_id").asText());
     }
 
+    /** The request timed out, the bank has it, and the city never sends its result. */
+    private void pendingAfterATimeout() {
+        start("200ms");
+        runStarted("R-1");
+        CaseRef ref = caseFor("R-1", 3, "MSG-1");
+        city.script.add(FakeCity.Next.TIMEOUT_NOT_DONE);
+        plan(ref, freeze("FREEZE:XX-1:1"));
+        await(() -> count("actions WHERE type = 'LIST_REQUESTS' AND action_id = 'A-1'") == 1);
+        post(listed(4, "A-1", "PENDING"));
+        await(() -> count("actions WHERE received_by_bank") == 1);
+    }
+
+    private ObjectNode listed(int n, String actionId, String status) {
+        ObjectNode event = event("R-1", n, "ACTION_RESULT").put("action_id", actionId);
+        ObjectNode request = event.putObject("result").putArray("requests").addObject().put("account_id", "XX-1")
+                .put("amount", 700).put("basis", "DOC-1").put("status", status);
+        if (status.equals("REJECTED")) {
+            request.put("reason", "WRONG_CHANNEL");
+        }
+        return event;
+    }
+
+    @Test
+    void aFreezeThatWasPendingAfterA504IsFoundOnTheAccountLater() {
+        pendingAfterATimeout();
+
+        ObjectNode account = FakeCity.JSON.createObjectNode().put("account_id", "XX-1").put("view", "FULL");
+        account.putArray("freezes").addObject().put("freeze_id", "FZ-7").put("account_id", "XX-1").put("amount", 700)
+                .put("kind", "PERMANENT").put("basis", "DOC-1").put("status", "ACTIVE");
+        city.records.put("accounts/XX-1", account);
+
+        await(() -> count("freezes WHERE freeze_id = 'FZ-7' AND amount = 700") == 1);
+        assertEquals(1, count("actions WHERE type = 'REQUEST_FREEZE' AND state = 'DONE'"));
+        assertEquals(1, city.posts().stream()
+                .filter(p -> p.body().path("type").asText().equals("REQUEST_FREEZE")).count());
+    }
+
+    @Test
+    void aRefusalAfterA504IsReadFromALaterList() {
+        pendingAfterATimeout();
+
+        // One city minute is a second here, and the bank should have answered after seven.
+        await(() -> count("actions WHERE type = 'LIST_REQUESTS' AND action_id = 'A-2'") == 1);
+        post(listed(5, "A-2", "REJECTED"));
+
+        await(() -> count("actions WHERE type = 'REQUEST_FREEZE' AND state = 'REJECTED' AND reason = 'WRONG_CHANNEL'") == 1);
+    }
+
     @Test
     void a503IsRetriedWithTheSameKey() {
         start("1s");
