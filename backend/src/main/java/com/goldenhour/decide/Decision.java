@@ -22,7 +22,7 @@ public record Decision(Action action, String accountId, long amount, List<Long> 
         FREEZE,
         /** Lift the freeze in freezeId. */
         RELEASE,
-        /** Our freeze already covers the stolen money here. */
+        /** Nothing more to ask for here. amount is what is on hold now, 0 while the bank has not answered. */
         KEEP,
         /** Make the freeze in freezeId permanent, or confirm it under a new rule. */
         CONFIRM,

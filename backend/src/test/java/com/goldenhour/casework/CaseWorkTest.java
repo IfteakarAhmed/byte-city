@@ -458,6 +458,41 @@ class CaseWorkTest {
         assertFalse(report.contains("null"));
     }
 
+    @Test
+    void theReportNeverKeepsAFreezeThatDoesNotHoldYet() {
+        newAccount("NB-5001");
+        city.steal(0, "NB-5001", 20_000);
+        pending("NB-5001", 20_000);
+
+        String report = report();
+
+        assertFalse(report.contains("Keep the freeze"), report);
+        assertTrue(report.contains("No freeze is active"), report);
+        assertTrue(report.contains("0 Tk is frozen for good"), report);
+        assertTrue(report.contains("We asked to freeze 20,000 Tk"), report);
+    }
+
+    @Test
+    void theReportDoesNotOrderAFreezeThatWasNeverPlaced() {
+        newAccount("NB-5001");
+        city.steal(0, "NB-5001", 20_000);
+
+        assertTrue(report().contains("but it was not done in time"));
+    }
+
+    @Test
+    void theReportKeepsOnlyTheAmountThatIsHeld() {
+        permanentFreeze(20_000);
+
+        assertTrue(report().contains("Keep the freeze of 20,000 Tk"));
+    }
+
+    private String report() {
+        city.now(62);
+        Facts facts = facts();
+        return Report.toBank(facts, decisions(facts), Closer.Result.LOST);
+    }
+
     // Helpers
 
     /** Almost no history, never paid by the victim: High as soon as the story fits. */

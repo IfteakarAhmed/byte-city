@@ -24,6 +24,11 @@ public record FreezeState(String freezeId, String accountId, long amount, Status
         return counts() && status != Status.REQUESTED;
     }
 
+    /** The money is on hold now. Asked for, or accepted but not active yet, is not held. */
+    public boolean holds() {
+        return status == Status.ACTIVE || status == Status.UNDER_REVIEW;
+    }
+
     boolean heldMoney() {
         return activeFrom != null;
     }

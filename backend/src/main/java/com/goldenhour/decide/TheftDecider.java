@@ -193,7 +193,10 @@ public final class TheftDecider {
         boolean act = mayHold(c, p, score);
         Decision decision;
         if (frozen > 0 && (free <= 0 || !act)) {
-            decision = Decision.of(Action.KEEP, p.accountId(), frozen, "Our freeze covers the stolen money here");
+            long held = c.freezes().stream().filter(f -> f.thisCase() && f.holds())
+                    .filter(f -> f.accountId().equals(p.accountId())).mapToLong(FreezeState::amount).sum();
+            decision = Decision.of(Action.KEEP, p.accountId(), held, held > 0 ? "Our freeze covers the stolen money here"
+                    : "We asked for a freeze of the stolen money here, and it is not active yet");
         } else if (free <= 0) {
             decision = Decision.of(Action.NOTHING_LEFT, p.accountId(), 0, "The stolen money is no longer here");
         } else if (!act) {

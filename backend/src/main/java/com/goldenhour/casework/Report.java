@@ -1,6 +1,7 @@
 package com.goldenhour.casework;
 
 import com.goldenhour.decide.Decision;
+import com.goldenhour.decide.FreezeState;
 import com.goldenhour.decide.Level;
 import com.goldenhour.decide.Signal;
 import com.goldenhour.explain.Words;
@@ -22,7 +23,8 @@ final class Report {
             case FREEZE -> d.ready() ? "Freeze " + amount + " in " + where
                     : "Freeze " + amount + " in " + where + " as soon as we have " + list(d.missing());
             case RELEASE -> "Release the freeze of " + amount + " in " + where;
-            case KEEP -> "Keep the freeze of " + amount + " in " + where;
+            case KEEP -> d.amount() > 0 ? "Keep the freeze of " + amount + " in " + where
+                    : "Wait for the bank's answer about the freeze in " + where;
             case CONFIRM -> d.ready() ? "Make the freeze of " + amount + " in " + where + " permanent"
                     : "Confirm the freeze of " + amount + " in " + where + " as soon as we have " + list(d.missing());
             case RENEW -> "Extend the temporary freeze of " + amount + " in " + where;
@@ -32,6 +34,16 @@ final class Report {
             case ASK -> "Ask the caller before we decide";
             case REJECT -> "Do not act on this report";
             case REFUSE_RELEASE -> "Keep the money in " + where + " frozen";
+        };
+    }
+
+    /** In a closed case nothing is still going to happen, so a plan must not read like a fact. */
+    private static String atTheEnd(Decision d, String bank) {
+        String where = Words.accountAt(d.accountId(), bank);
+        return switch (d.action()) {
+            case FREEZE -> "We wanted to freeze " + Words.tk(d.amount()) + " in " + where + ", but it was not done in time";
+            case KEEP -> d.amount() > 0 ? title(d, bank) : "No freeze is active in " + where;
+            default -> title(d, bank);
         };
     }
 
@@ -72,7 +84,7 @@ final class Report {
                 .append(" is frozen for good. ").append(Words.tk(trace.cashedOut())).append(" was taken out as cash.\n");
         for (Decision d : decisions) {
             String bank = trace.place(d.accountId()).map(Place::bank).orElse(null);
-            out.append("- ").append(title(d, bank)).append(". ").append(reason(d));
+            out.append("- ").append(atTheEnd(d, bank)).append(". ").append(reason(d));
             if (d.documentId() != null) {
                 out.append(" Rule: ").append(d.documentId()).append('.');
             }
@@ -86,6 +98,11 @@ final class Report {
                 out.append("- ").append(Words.tk(o.state().amount())).append(" in ")
                         .append(Words.accountAt(o.state().accountId(), o.bank()))
                         .append(" was held, but the freeze could not be confirmed, so it will not last.\n");
+            } else if (o.state().status() == FreezeState.Status.REQUESTED
+                    || o.state().status() == FreezeState.Status.STARTING) {
+                out.append("- We asked to freeze ").append(Words.tk(o.state().amount())).append(" in ")
+                        .append(Words.accountAt(o.state().accountId(), o.bank()))
+                        .append(", but the freeze was not active when we closed the case. Please check it.\n");
             }
         }
         List<String> unsure = java.util.stream.Stream.concat(decisions.stream().flatMap(d -> d.unsure().stream()),

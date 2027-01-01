@@ -11,6 +11,6 @@ record OwnFreeze(FreezeState state, String bank, OffsetDateTime endsAt) {
     }
 
     boolean holds() {
-        return state.status() == FreezeState.Status.ACTIVE || state.status() == FreezeState.Status.UNDER_REVIEW;
+        return state.holds();
     }
 }
