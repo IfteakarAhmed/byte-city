@@ -235,11 +235,12 @@ class UnderstandingTest {
         message.putArray("attachments").addObject().put("id", "F-1").put("name", "gd.pdf")
                 .put("content_type", "application/pdf");
         post(message);
-        await(() -> count("decisions") > 0 && count("files_read WHERE result ->> 'result' = 'MISMATCH'") == 1);
+        await(() -> count("files_read WHERE result ->> 'result' = 'MISMATCH'") == 1);
+        // The file check is saved a moment before the decision that uses it.
+        await(() -> count("decisions WHERE unsure::text LIKE '%F-1 does not agree%'") > 0);
 
         assertEquals(0, sent("RELEASE_FREEZE"));
         assertTrue(count("decisions WHERE unsure::text LIKE '%did not follow%'") > 0);
-        assertTrue(count("decisions WHERE unsure::text LIKE '%F-1 does not agree%'") > 0);
         assertEquals(0, count("decisions WHERE evidence::text LIKE '%F-1%'"));
     }
 
