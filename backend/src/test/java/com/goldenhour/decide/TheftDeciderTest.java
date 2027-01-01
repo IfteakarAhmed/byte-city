@@ -493,11 +493,12 @@ class TheftDeciderTest {
     }
 
     @Test
-    void justUnderThreeTimesItsOwnBestMonthIsOnlyWatched() {
+    void justUnderThreeTimesItsOwnBestMonthStaysMediumButTheHighPayerIsASign() {
         Decision d = secondHolder("PERSONAL", 29_999, 10_000, 8_000, 9_000);
 
         assertEquals(Set.of(SignalKind.PAID_BY_HIGH), signals(d));
-        assertEquals(Action.WATCH, d.action());
+        assertEquals(Level.MEDIUM, d.level());
+        assertEquals(Action.FREEZE, d.action());
     }
 
     @Test
@@ -509,7 +510,87 @@ class TheftDeciderTest {
 
         assertEquals(0, farAboveCount(seller));
         assertEquals(Level.MEDIUM, seller.level());
-        assertEquals(Action.WATCH, seller.action());
+    }
+
+    // Medium, and the money is still there: freeze at once only when the holder's own records show a sign
+
+    /** A personal account on hop 1 whose earlier months were about 30,000. */
+    private Decision quietHolder(long stolen) {
+        city.account("NB-8003", "PERSONAL", 12_000, 30_000, 25_000, 28_000).statement();
+        city.steal(0, "NB-8003", stolen);
+        return about("NB-8003");
+    }
+
+    @Test
+    void moneyFarAboveItsOwnMonthsIsFrozenBeforeItLeaves() {
+        assertEquals(Action.WATCH, quietHolder(89_999).action());
+        city.steal(1, "NB-8003", 1);
+
+        Decision d = about("NB-8003");
+
+        assertEquals(Level.MEDIUM, d.level());
+        assertEquals(Action.FREEZE, d.action());
+        assertEquals(90_000, d.amount());
+        assertTrue(d.reason().contains("City Notice 2"));
+        assertTrue(d.reason().contains("best earlier month"));
+        assertTrue(decide().mayHold().contains("NB-8003"));
+    }
+
+    @Test
+    void severalFirstTimeSendersAreASign() {
+        assertEquals(Action.WATCH, quietHolder(22_000).action());
+        city.pay(1, "OH-6001", "NB-8003", 500);
+        city.pay(2, "OH-6002", "NB-8003", 500);
+
+        assertEquals(Action.FREEZE, about("NB-8003").action());
+        assertEquals(22_000, about("NB-8003").amount());
+    }
+
+    @Test
+    void aSignIsNotEnoughWithoutAConfirmedOwnerAndAStoryThatFits() {
+        quietHolder(90_000);
+        city.story(Story.Kind.THEFT, null);
+        assertEquals(Action.WATCH, about("NB-8003").action());
+
+        city.story(Story.Kind.THEFT, true).ownerNotConfirmed();
+        assertEquals(Action.WATCH, about("NB-8003").action());
+    }
+
+    @Test
+    void aHolderTheVictimPaidBeforeIsNotFrozenOnASign() {
+        city.pay(NIGHT.minusMonths(1), VICTIM, "OH-9001", 2_000);
+
+        Decision d = secondHolder("PERSONAL", 29_999, 10_000, 8_000, 9_000);
+
+        assertEquals(Level.MEDIUM, d.level());
+        assertEquals(Action.WATCH, d.action());
+    }
+
+    @Test
+    void aShopIsNotFrozenOnASignHoweverLargeThePayment() {
+        shop("OH-8001");
+        city.steal(0, "OH-8001", 400_000);
+        city.pay(1, "OH-6001", "OH-8001", 500);
+        city.pay(2, "OH-6002", "OH-8001", 500);
+
+        assertEquals(Action.WATCH, about("OH-8001").action());
+        assertTrue(decide().mayHold().isEmpty());
+    }
+
+    @Test
+    void aReportThatTurnsOutToBeADisputeReleasesTheMoney() {
+        assertEquals(Action.FREEZE, quietHolder(90_000).action());
+        String ref = city.thefts().getFirst().ref();
+        city.freeze(freeze("FZ-1", "NB-8003", 90_000, Status.ACTIVE, ref, 6)).now(12);
+        assertEquals(Action.KEEP, about("NB-8003").action());
+
+        city.story(Story.Kind.DISPUTE, false);
+
+        List<Decision> after = decide().decisions();
+        assertEquals(List.of(Action.REJECT, Action.RELEASE), after.stream().map(Decision::action).toList());
+        assertEquals("FZ-1", after.getLast().freezeId());
+        assertEquals(90_000, after.getLast().amount());
+        assertTrue(after.getLast().ready());
     }
 
     @Test

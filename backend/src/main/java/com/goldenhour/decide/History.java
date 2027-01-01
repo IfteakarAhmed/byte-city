@@ -42,6 +42,15 @@ final class History {
         return new Dealing(flag.orElse(null), false);
     }
 
+    /** Did the victim pay this holder before that night? Null when neither side's list can be seen. */
+    Boolean paidByVictim(String victimId, Ledger victim, String holderId, Ledger holder, OffsetDateTime theft) {
+        OffsetDateTime night = nightBefore(theft);
+        if (victim != null && victim.connected()) {
+            return paidEarlier(victim, Entry.Direction.OUT, holderId, night);
+        }
+        return holder != null && holder.connected() ? paidEarlier(holder, Entry.Direction.IN, victimId, night) : null;
+    }
+
     private static boolean paidEarlier(Ledger ledger, Entry.Direction direction, String other, OffsetDateTime until) {
         return ledger.newestFirst().stream()
                 .anyMatch(e -> e.direction() == direction && other.equals(e.other()) && e.at().isBefore(until));

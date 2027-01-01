@@ -152,7 +152,7 @@ public final class ReleaseDecider {
         return new Scorer(rules, book).score(new Situation(c.holder(), 0, place.received(),
                 place.leftWithin(rules.fastExit()), null, null, null, c.trailAccounts().contains(account), false,
                 history.firstTimeSenders(c.ledger(), c.now()), history.regular(c.ledger(), payment), false, false,
-                ordinarySize(c, book, payment), c.now()));
+                ordinarySize(c, book, payment), null, c.now()));
     }
 
     /**

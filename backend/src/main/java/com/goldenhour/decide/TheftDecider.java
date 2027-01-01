@@ -47,13 +47,17 @@ public final class TheftDecider {
         Scored scored = traceAndScore(c, book);
         Trace trace = scored.trace();
         if (gate.stop().isPresent()) {
-            return new Outcome(trace, stopped(c, gate.stop().get(), book), Set.of());
+            return new Outcome(trace, stopped(c, gate.stop().get(), book), Set.of(), Set.of());
         }
         List<Decision> decisions = new ArrayList<>();
+        Set<String> mayHold = new HashSet<>();
         long lossLeft = trace.loss() - frozenHere(c, null);
         for (Place p : onTrail(c, trace)) {
             Score score = scored.scores().get(p.accountId());
             if (score != null) {
+                if (mayHold(c, p, score)) {
+                    mayHold.add(p.accountId());
+                }
                 List<Decision> made = decide(c, book, p, score, lossLeft);
                 lossLeft -= made.stream().filter(d -> d.action() == Action.FREEZE).mapToLong(Decision::amount).sum();
                 made.forEach(d -> decisions.add(d.unsureAbout(gate.unsure())));
@@ -63,7 +67,13 @@ public final class TheftDecider {
         if (toLookUp.isEmpty() && trace.outOfSight() == 0) {
             decisions.addAll(releaseOffTrail(c, trace, book));
         }
-        return new Outcome(trace, decisions, toLookUp);
+        return new Outcome(trace, decisions, toLookUp, mayHold);
+    }
+
+    /** The one place that says when we are sure enough to hold money. Everything below High needs the owner's word. */
+    private static boolean mayHold(TheftCase c, Place p, Score score) {
+        return score.level() == Level.HIGH || score.level() == Level.MEDIUM && c.ownerConfirmed()
+                && (p.left() > 0 || score.cannotWait() != null);
     }
 
     /** Behind a bystander there is only the bystander's own business, so trace again without it. */
@@ -129,7 +139,14 @@ public final class TheftDecider {
                 c.story().fitsTrick(), otherVictim(c, holder), paidByHigh,
                 history.firstTimeSenders(ledger, c.now()), regular(trace, p, ledger),
                 trace.places().stream().anyMatch(o -> holder.samePhoneAs().contains(o.accountId())),
-                toUniversity(c, trace, p), ordinarySize(c, book, p, holder, ledger), c.now());
+                toUniversity(c, trace, p), ordinarySize(c, book, p, holder, ledger), paidByVictim(c, p, ledger), c.now());
+    }
+
+    /** True as soon as one of the robbed accounts paid the holder before. */
+    private Boolean paidByVictim(TheftCase c, Place p, Ledger ledger) {
+        List<Boolean> seen = c.thefts().stream().map(t -> history.paidByVictim(t.fromAccount(),
+                c.ledgers().get(t.fromAccount()), p.accountId(), ledger, t.at())).toList();
+        return seen.contains(true) ? Boolean.TRUE : seen.contains(null) ? null : Boolean.FALSE;
     }
 
     private static boolean otherVictim(TheftCase c, Holder holder) {
@@ -173,7 +190,7 @@ public final class TheftDecider {
         long frozen = frozenHere(c, p.accountId());
         long free = Math.min(freeToFreeze(c, p, frozen), lossLeft);
         boolean leaving = p.left() > 0;
-        boolean act = score.level() == Level.HIGH || leaving && c.ownerConfirmed();
+        boolean act = mayHold(c, p, score);
         Decision decision;
         if (frozen > 0 && (free <= 0 || !act)) {
             decision = Decision.of(Action.KEEP, p.accountId(), frozen, "Our freeze covers the stolen money here");
@@ -200,7 +217,9 @@ public final class TheftDecider {
         Stream<EvidenceKind> needed = Stream.concat(choice.missing().stream(),
                 choice.card().temporary() ? book.confirm(query, true).missing().stream() : Stream.empty());
         String reason = score.level() == Level.HIGH ? "Strong signs that the holder is part of the theft"
-                : "Some signs of fraud, and the money has started to leave";
+                : p.left() > 0 ? "Some signs of fraud, and the money has started to leave"
+                : "Some signs of fraud, and we do not wait until the money leaves, because waiting can lose it and a "
+                        + "freeze can be undone (City Notice 2, CN-02 part 3). The sign: " + score.cannotWait();
         long allowed = choice.requests().stream().mapToLong(Long::longValue).sum();
         return Decision.of(Action.FREEZE, p.accountId(), allowed, reason).under(choice)
                 .asking(needed.map(TheftDecider::question).filter(Objects::nonNull).toList());

@@ -230,11 +230,22 @@ Points live in `decision.yml`. It is a score, not a probability.
 | Level | Action |
 |---|---|
 | **High**, 4 or more | Freeze now |
-| **Medium**, 2 or 3 | Watch and ask. Freeze the moment the money starts to leave. Score again with every answer |
+| **Medium**, 2 or 3, and a sign in the holder's own records | Freeze the traced stolen money now, see below |
+| **Medium**, 2 or 3, otherwise | Watch and ask. Freeze the moment the money starts to leave. Score again with every answer |
 | **Low**, 1 or less | No freeze. Record why, as "protected" |
 | New facts turn against us | Release at once |
 
-Why: a missed cash-out cannot be undone, a freeze can. But a caller who lies gets only Medium, and an honest seller who keeps the money is not frozen.
+Why: a missed cash-out cannot be undone, a freeze can. But a caller who lies gets only Medium, and an honest seller with ordinary months who keeps the money is not frozen.
+
+**Medium, frozen before the money leaves.** A freeze takes about 6 city minutes, so a holder who takes everything out at once always beats "watch, then freeze". City Notice 2 part 3 says that waiting can lose the money and a freeze can be undone. We freeze at once when **all** of these hold:
+
+1. The owner is confirmed and the story fits a trick.
+2. Nothing speaks for the holder: no steady business, no real agent, no regular pattern, and the victim never paid it before. If we cannot see whether the victim paid it before, we watch.
+3. Its own records show at least one sign: money in this month of at least `far-above-own-paid-by-high` (3) times its best earlier month, several first-time senders, a new account, paid by a High account, or an earlier report by another victim.
+
+The points and levels do not change. The condition is in one place (`Outcome.mayHold`), used for the first freeze and for every renewal. We release at once when new facts make the holder Low or the report is rejected.
+
+**The trade-off:** an honest person who sells something far larger than their usual month to a stranger, and is then accused by a lying buyer, can be frozen until the facts clear them. We accept this because only the disputed amount is held, a release takes 2 minutes, and money that is cashed out never comes back. A shop or an agent does not carry this risk.
 
 If a caller is not the owner and the owner is not confirmed, freeze only at High.
 

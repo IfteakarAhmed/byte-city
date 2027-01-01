@@ -4,12 +4,10 @@ import com.goldenhour.city.ActionType;
 import com.goldenhour.decide.Ask;
 import com.goldenhour.decide.Decision;
 import com.goldenhour.decide.FreezeState;
-import com.goldenhour.decide.Level;
 import com.goldenhour.rules.Evidence;
 import com.goldenhour.rules.EvidenceKind;
 import com.goldenhour.rules.RuleChoice;
 import com.goldenhour.rules.RuleQuery;
-import com.goldenhour.trace.Place;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -49,9 +47,7 @@ final class FreezeCare {
             return Optional.empty();
         }
         Decision now = verdict.get();
-        boolean leaving = f.outcome().trace().place(state.accountId()).map(Place::left).orElse(0L) > 0
-                && f.theft().ownerConfirmed();
-        boolean stillSure = now.level() == Level.HIGH || leaving;
+        boolean stillSure = f.outcome().mayHold().contains(state.accountId());
         boolean endsSoon = freeze.endsAt() != null && !f.now().isBefore(freeze.endsAt().minusMinutes(work.renewBefore()));
         List<Evidence> held = evidence(f, state);
         RuleQuery query = new RuleQuery(freeze.bank(), state.amount(), f.now(), held, false);

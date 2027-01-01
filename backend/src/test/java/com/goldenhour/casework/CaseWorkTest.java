@@ -289,6 +289,21 @@ class CaseWorkTest {
         assertFalse(has(plan(), "RENEW:"));
     }
 
+    /** Medium, frozen on a sign in its own records: the renewal is judged by the same rule as the freeze. */
+    @Test
+    void aTemporaryFreezeOnAMediumAccountIsRenewed() {
+        city.account("NB-5001", "PERSONAL", 5_000, 15_000, 16_000, 14_000);
+        city.statement();
+        String ref = city.steal(0, "NB-5001", 60_000);
+        assertEquals(60_000, only(plan(), "FREEZE:NB-5001:1").path("amount").asLong());
+        own(new FreezeState("FZ-1", "NB-5001", 60_000, FreezeState.Status.ACTIVE, true, "NB-C14", true, Set.of(ref),
+                TestCity.minute(10), null), "NEON", 40);
+        city.now(34);
+
+        assertTrue(has(plan(), "RENEW:FZ-1:1"));
+        assertFalse(has(plan(), "RELEASE:"));
+    }
+
     @Test
     void aTemporaryFreezeWeNoLongerTrustIsLetGo() {
         city.account("NB-5001", "PERSONAL", 5_000, 30_000, 32_000, 31_000);

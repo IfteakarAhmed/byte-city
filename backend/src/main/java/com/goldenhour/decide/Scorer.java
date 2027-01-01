@@ -14,6 +14,10 @@ final class Scorer {
     private static final String FAR_ABOVE_OWN = "Money in is far above the account's own earlier months, "
             + "and it was paid by an account we already hold responsible";
 
+    /** Signs in the holder's own records. What the victim did or said is not among them. */
+    private static final List<SignalKind> OWN_SIGNS = List.of(SignalKind.OTHER_VICTIM, SignalKind.PAID_BY_HIGH,
+            SignalKind.FIRST_TIME_SENDERS, SignalKind.NEW_ACCOUNT);
+
     private final DecisionRules rules;
     private final RuleBook book;
 
@@ -60,7 +64,24 @@ final class Scorer {
             level = Level.MEDIUM;
             unsure.add("The points say High, but an established business that keeps the money counts as Medium");
         }
-        return new Score(level, points, signals, unsure);
+        return new Score(level, points, signals, unsure, level == Level.MEDIUM ? cannotWait(s, found) : null);
+    }
+
+    /**
+     * City Notice 2 part 3: waiting can lose the money, and a freeze can be undone. So a Medium holder is frozen
+     * before the money moves when the story fits a trick, nothing speaks for the holder, and the holder's own
+     * records show a sign as well. The caller's word alone is never enough.
+     */
+    private String cannotWait(Situation s, List<SignalKind> found) {
+        boolean speaksForHolder = steadyBusiness(s) || realAgent(s) || s.regularPattern()
+                || !Boolean.FALSE.equals(s.paidByVictim());
+        if (speaksForHolder || !Boolean.TRUE.equals(s.fitsTrick())) {
+            return null;
+        }
+        if (timesOwnBestMonth(s)) {
+            return "Money in is many times the account's own best earlier month";
+        }
+        return OWN_SIGNS.stream().filter(found::contains).map(SignalKind::text).findFirst().orElse(null);
     }
 
     /** These describe the first payment, so they say nothing about a holder further down the trail. */
@@ -105,10 +126,14 @@ final class Scorer {
      * liar could use it to freeze an honest seller.
      */
     private boolean farAboveOwnPaidByHigh(Situation s) {
+        return s.hop() >= 2 && s.paidByHigh() && timesOwnBestMonth(s);
+    }
+
+    private boolean timesOwnBestMonth(Situation s) {
         List<Holder.Month> earlier = earlier(s);
         long in = s.holder().in(CityTime.month(s.now()));
         long best = earlier.stream().mapToLong(Holder.Month::in).max().orElse(0);
-        return s.hop() >= 2 && s.paidByHigh() && !earlier.isEmpty() && in >= best * rules.farAboveOwnPaidByHigh();
+        return !earlier.isEmpty() && in >= best * rules.farAboveOwnPaidByHigh();
     }
 
     private boolean steadyBusiness(Situation s) {
