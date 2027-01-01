@@ -23,6 +23,9 @@ decision:
   fast-exit-share: 0.5         # "most" is more than this share of the stolen money
   far-above-range: 1.5         # times the usual monthly total, or times the largest usual or earlier payment
   far-above-own-months: 2.0    # times the account's own best earlier month
+  # Hop 2 or later and paid by a High account: this many times the best earlier month is enough, even inside the
+  # bank's usual range. Never on hop 1, so that a liar cannot get an honest seller frozen.
+  far-above-own-paid-by-high: 3.0
   steady-months: 3             # earlier months needed before a business or an agent can be called steady
   steady-spread: 2.0           # best month is at most this many times the weakest
   agent-commission: 0.1        # an agent keeps at most this share of what comes in

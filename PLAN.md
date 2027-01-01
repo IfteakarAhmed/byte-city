@@ -203,19 +203,21 @@ Points live in `decision.yml`. It is a score, not a probability.
 |---|---|
 | Most of the stolen money left within 30 minutes | +3 |
 | Another independent victim reported the same account | +3 |
-| Money in is far above the bank's usual range for that account type **and** its own earlier months | +2 |
+| Money in is far above the bank's usual range for that account type **and** its own earlier months. Hop 2 or later there is a second way, see below | +2 |
 | Hop 2 or later: paid by an account we already scored High | +2 |
 | Hop 1: the victim never paid this account before | +1 |
 | The payment is unusual for the victim: largest in months | +1 |
 | The caller's story describes a takeover or a trick, with details that fit | +1 |
 | Several first-time senders tonight (not for agents and businesses) | +1 |
-| Opened in the last 90 days, or almost no history | +1 |
+| Opened in the last 90 days, or almost no history: fewer than 6 transfers in the six earlier months | +1 |
 | SIM changed in the last 72 hours, or phone shared with another account on the trail, **only together with** fast exit | +1 |
 | Hop 1: the victim has paid this account before | −3 |
 | A business with steady months and a payment of ordinary size, and the money stays | −3 |
 | An agent with money flowing both ways and a small commission | −3 |
 | A regular salary, rent, tuition or family pattern that fits its history | −2 |
 
+- **Far above usual, the second way:** when an account we already scored High paid the holder (hop 2 or later), money in of at least 3 times the account's own best earlier month is enough, even inside the bank's usual range. Without this, a holder who takes everything out at once beats "watch, then freeze". It never applies on hop 1, so a liar cannot use it to freeze an honest seller. The signal counts once, whichever way it is met. The shop cap and the agent's −3 stay as they are. The threshold is `far-above-own-paid-by-high` in `decision.yml`.
+- **Almost no history** means less than one transfer a month (`little-history: 6`).
 - `dealt_before` helps the holder on hop 1 only. Between two suspects it proves nothing good.
 - **A long history is not a free pass.** Accounts get sold (BC-C08). Age gives no minus points by itself.
 - A Neon student may receive up to 60,000 Tk a month until 31 January **if the money goes on to a university** (NB-C16).
@@ -250,8 +252,8 @@ If a caller is not the owner and the owner is not confirmed, freeze only at High
 
 **VERIFY** every "permanent" by reading `kind` in the first results. Always attach all the evidence we hold for that account.
 
-- **Neon above 25,000 with no police report yet:** renew at minute 24. Compare amount and transaction on the report with our records before we use it. If it never comes, say so in the record: that money was held, but could not be confirmed.
-- **A temporary freeze that is no longer High at minute 24:** release it on purpose.
+- **Neon above 25,000 with no police report yet:** renew at minute 23, because a renewal takes 6 minutes and the freeze lasts 30. Compare amount and transaction on the report with our records before we use it. If it never comes, say so in the record: that money was held, but could not be confirmed.
+- **A temporary freeze that is no longer High at minute 23:** release it on purpose.
 - **Who can make rules (City Notice 1):** only BCB, DOEL, NEON, OHB, SKY and CITY. Filter by `issuer` in code, also for the document in a `RULE_CHANGE`. The library holds an "emergency directive" from another body that allows freezing whole balances on a caller's word. It has no force. Within one bank the later effective date wins, a circular beats a manual, and nothing counts before its effective date.
 - **`RULE_CHANGE`:** for that run only, retire the old card and make a new one from the document (one LLM call). Then check **every** freeze in `freezes_under_review` against the new card, collect what is missing, and confirm.
 
@@ -286,6 +288,7 @@ Look at the old freeze's `basis` as well. A freeze under a document without forc
 - Opening balance = balance now − money in + money out since the theft. No balance at a bank that is not connected: put an endless clean layer at the bottom.
 - The API gives the newest first and times are whole minutes. Reverse the list, then sort by time with a **stable** sort, so transfers in the same minute keep their order.
 - Follow every branch. Stop at cash, at a bystander, or when less than 1% of the loss is left on a branch.
+- Score the accounts hop by hop, in the order the money moved. Whether the payer scored High decides two signals of the next holder: "paid by High" and the second way to "far above usual" (section 5).
 - Each transfer at an unconnected bank has a `ref`. `GET /transfers/{ref}` should show where it went. **VERIFY** in the first run.
 
 Example: 85,000 is stolen. NB-7 keeps 2,000. DW-3 gets 50,000 and cashes out 20,000, so 30,000 stays. OH-9 gets 33,000. 2,000 + 30,000 + 33,000 + 20,000 = 85,000. Make this a test, and a random test that held + cashed out always equals the loss.

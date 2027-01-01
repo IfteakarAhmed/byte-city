@@ -11,6 +11,8 @@ import java.util.LongSummaryStatistics;
 final class Scorer {
     private static final String BUSINESS = "BUSINESS";
     private static final String AGENT = "AGENT";
+    private static final String FAR_ABOVE_OWN = "Money in is far above the account's own earlier months, "
+            + "and it was paid by an account we already hold responsible";
 
     private final DecisionRules rules;
     private final RuleBook book;
@@ -30,7 +32,8 @@ final class Scorer {
 
         add(found, fastExit, SignalKind.FAST_EXIT);
         add(found, s.otherVictim(), SignalKind.OTHER_VICTIM);
-        add(found, farAbove, SignalKind.FAR_ABOVE_USUAL);
+        boolean farAboveOwn = !farAbove && farAboveOwnPaidByHigh(s);
+        add(found, farAbove || farAboveOwn, SignalKind.FAR_ABOVE_USUAL);
         add(found, s.paidByHigh(), SignalKind.PAID_BY_HIGH);
         if (s.hop() == 1) {
             aboutTheVictim(s, found, unsure);
@@ -47,7 +50,9 @@ final class Scorer {
         add(found, agent, SignalKind.REAL_AGENT);
         add(found, s.regularPattern(), SignalKind.REGULAR_PATTERN);
 
-        List<Signal> signals = found.stream().map(rules::signal).toList();
+        List<Signal> signals = found.stream().map(rules::signal)
+                .map(signal -> farAboveOwn && signal.kind() == SignalKind.FAR_ABOVE_USUAL
+                        ? new Signal(signal.kind(), signal.points(), FAR_ABOVE_OWN) : signal).toList();
         int points = signals.stream().mapToInt(Signal::points).sum();
         Level level = rules.level(points);
         // CN-03 part 3: a large sale alone must not freeze an honest shop.
@@ -93,6 +98,17 @@ final class Scorer {
                 .map(u -> in > u.monthlyIn() * rules.farAboveRange())
                 .orElse(!earlier.isEmpty());
         return aboveRange && in > best * rules.farAboveOwnMonths();
+    }
+
+    /**
+     * Inside the bank's usual range this counts only for a holder paid by a High account. Never on hop 1, where a
+     * liar could use it to freeze an honest seller.
+     */
+    private boolean farAboveOwnPaidByHigh(Situation s) {
+        List<Holder.Month> earlier = earlier(s);
+        long in = s.holder().in(CityTime.month(s.now()));
+        long best = earlier.stream().mapToLong(Holder.Month::in).max().orElse(0);
+        return s.hop() >= 2 && s.paidByHigh() && !earlier.isEmpty() && in >= best * rules.farAboveOwnPaidByHigh();
     }
 
     private boolean steadyBusiness(Situation s) {

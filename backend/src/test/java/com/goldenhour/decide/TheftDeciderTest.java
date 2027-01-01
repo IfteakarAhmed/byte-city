@@ -467,4 +467,100 @@ class TheftDeciderTest {
         DecisionRules rules = TestRules.decisionRules(Map.of());
         assertEquals(Set.of(SignalKind.values()), rules.points().keySet());
     }
+
+    /** Hop 1 is High by fast exit. The second holder keeps the money, inside its bank's usual range. */
+    private Decision secondHolder(String type, long amount, long... earlierMonths) {
+        city.account("NB-7001", "STUDENT", 0, 5_000, 6_000, 5_000).account("OH-9001", type, 0, earlierMonths);
+        city.steal(0, "NB-7001", 31_000);
+        city.pay(3, "NB-7001", "OH-9001", amount);
+        assertEquals(Level.HIGH, about("NB-7001").level());
+        return about("OH-9001");
+    }
+
+    private static long farAboveCount(Decision d) {
+        return d.signals().stream().filter(s -> s.kind() == SignalKind.FAR_ABOVE_USUAL).count();
+    }
+
+    @Test
+    void threeTimesItsOwnBestMonthFromAHighAccountIsFrozenAtOnce() {
+        Decision d = secondHolder("PERSONAL", 30_000, 10_000, 8_000, 9_000);
+
+        assertEquals(Set.of(SignalKind.PAID_BY_HIGH, SignalKind.FAR_ABOVE_USUAL), signals(d));
+        assertEquals(Level.HIGH, d.level());
+        assertEquals(Action.FREEZE, d.action());
+        assertEquals(30_000, d.amount());
+        assertTrue(d.signals().stream().anyMatch(s -> s.text().contains("own earlier months, and it was paid by")));
+    }
+
+    @Test
+    void justUnderThreeTimesItsOwnBestMonthIsOnlyWatched() {
+        Decision d = secondHolder("PERSONAL", 29_999, 10_000, 8_000, 9_000);
+
+        assertEquals(Set.of(SignalKind.PAID_BY_HIGH), signals(d));
+        assertEquals(Action.WATCH, d.action());
+    }
+
+    @Test
+    void anHonestSellerOnHopOneDoesNotGetTheWiderSignal() {
+        city.account("NB-8003", "PERSONAL", 12_000, 5_000, 4_000, 6_000).statement();
+        city.steal(0, "NB-8003", 30_000);
+
+        Decision seller = about("NB-8003");
+
+        assertEquals(0, farAboveCount(seller));
+        assertEquals(Level.MEDIUM, seller.level());
+        assertEquals(Action.WATCH, seller.action());
+    }
+
+    @Test
+    void aHolderPaidByAMediumAccountDoesNotGetTheWiderSignal() {
+        city.account("NB-8003", "PERSONAL", 50_000, 60_000, 60_000, 60_000)
+                .account("OH-9001", "PERSONAL", 0, 5_000, 4_000, 5_000);
+        city.steal(0, "NB-8003", 40_000);
+        city.pay(3, "NB-8003", "OH-9001", 18_000);
+
+        assertEquals(Level.MEDIUM, about("NB-8003").level());
+        assertEquals(0, farAboveCount(about("OH-9001")));
+    }
+
+    @Test
+    void farAboveUsualCountsOnceWhenBothTestsAreMet() {
+        city.account("NB-7001", "STUDENT", 0, 5_000, 6_000, 5_000).account("OH-9001", "STUDENT", 0, 5_000, 5_000, 5_000);
+        city.steal(0, "NB-7001", 900_000);
+        city.pay(3, "NB-7001", "OH-9001", 890_000);
+
+        Decision d = about("OH-9001");
+
+        assertEquals(1, farAboveCount(d));
+        assertEquals(4, d.score());
+        assertTrue(d.signals().stream().anyMatch(s -> s.text().contains("usual range")));
+    }
+
+    @Test
+    void aRealAgentPaidByAHighAccountStaysProtected() {
+        city.account("NB-7001", "STUDENT", 0, 5_000, 6_000, 5_000)
+                .account("DW-8002", "AGENT", 20_000, 12_000, 11_000, 12_000);
+        city.steal(0, "NB-7001", 42_000);
+        city.pay(4, "NB-7001", "DW-8002", 39_000);
+
+        Decision agent = about("DW-8002");
+
+        assertEquals(Set.of(SignalKind.PAID_BY_HIGH, SignalKind.FAR_ABOVE_USUAL, SignalKind.REAL_AGENT), signals(agent));
+        assertEquals(Action.PROTECT, agent.action());
+    }
+
+    @Test
+    void theShopCapAlsoHoldsWhenAHighAccountPaidTheShop() {
+        shop("OH-8001");
+        city.account("NB-7001", "STUDENT", 0, 5_000, 6_000, 5_000);
+        city.steal(0, "NB-7001", 400_000);
+        city.pay(3, "NB-7001", "OH-8001", 390_000);
+
+        Decision d = about("OH-8001");
+
+        assertEquals(1, farAboveCount(d));
+        assertEquals(4, d.score());
+        assertEquals(Level.MEDIUM, d.level());
+        assertEquals(Action.WATCH, d.action());
+    }
 }

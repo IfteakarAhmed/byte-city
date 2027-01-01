@@ -11,7 +11,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record DecisionRules(
         int high, int medium, Map<SignalKind, Integer> points,
         int fastExitMinutes, double fastExitShare,
-        double farAboveRange, double farAboveOwnMonths,
+        double farAboveRange, double farAboveOwnMonths, double farAboveOwnPaidByHigh,
         int steadyMonths, double steadySpread, double agentCommission,
         int firstTimeSenders, int nightHours, int newAccountDays, int littleHistory, int simHours,
         int regularMonths, double amountTolerance, int timeToleranceMinutes, double followShare,
