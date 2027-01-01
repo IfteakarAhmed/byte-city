@@ -76,6 +76,26 @@ textarea {
   border: 0;
 }
 
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: var(--space-4);
+  z-index: 100;
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  background-color: var(--action);
+  color: #FFFFFF;
+  font-size: var(--text-small);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: var(--space-3);
+  color: #FFFFFF;
+  text-decoration: none;
+}
+
 /* Surfaces */
 .panel {
   background-color: var(--surface);

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, approveBank, getAdminBanks, suspendBank } from '../api/client';
 import { Layout } from '../components/Layout';
 import { AdminBank, BankCode } from '../types/api';
 import { adminBankStatusLabel, formatCityDateTime } from '../utils/format';
+import { useFocusTrap } from '../utils/useFocusTrap';
 
 export function AdminBanksPage() {
   const navigate = useNavigate();
@@ -13,6 +14,13 @@ export function AdminBanksPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyBank, setBusyBank] = useState<BankCode | null>(null);
   const [confirmSuspend, setConfirmSuspend] = useState<AdminBank | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  const closeSuspendDialog = useCallback(() => {
+    if (!busyBank) setConfirmSuspend(null);
+  }, [busyBank]);
+
+  useFocusTrap(confirmSuspend !== null, dialogRef, closeSuspendDialog);
 
   const fetchBanks = useCallback(async () => {
     setLoading(true);
@@ -38,15 +46,6 @@ export function AdminBanksPage() {
   useEffect(() => {
     void fetchBanks();
   }, [fetchBanks]);
-
-  useEffect(() => {
-    if (!confirmSuspend) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busyBank) setConfirmSuspend(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [confirmSuspend, busyBank]);
 
   const handleApprove = async (bank: BankCode) => {
     setBusyBank(bank);
@@ -246,7 +245,7 @@ export function AdminBanksPage() {
             if (e.target === e.currentTarget && !busyBank) setConfirmSuspend(null);
           }}
         >
-          <div className="dialog-card">
+          <div ref={dialogRef} className="dialog-card">
             <h2 id="suspend-dialog-title" className="dialog-title">
               Suspend {confirmSuspend.name}?
             </h2>

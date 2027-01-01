@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, createNotice, deleteNotice, getNotices, updateNotice } from '../api/client';
 import { Layout } from '../components/Layout';
 import { Notice } from '../types/api';
 import { formatCityDateTime } from '../utils/format';
+import { useFocusTrap } from '../utils/useFocusTrap';
 
 export function NoticesPage() {
   const navigate = useNavigate();
@@ -19,15 +20,13 @@ export function NoticesPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Notice | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!confirmDelete) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && deletingId === null) setConfirmDelete(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [confirmDelete, deletingId]);
+  const closeDeleteDialog = useCallback(() => {
+    if (deletingId === null) setConfirmDelete(null);
+  }, [deletingId]);
+
+  useFocusTrap(confirmDelete !== null, dialogRef, closeDeleteDialog);
 
   const fetchNotices = useCallback(async () => {
     setLoading(true);
@@ -262,7 +261,7 @@ export function NoticesPage() {
             if (e.target === e.currentTarget && deletingId === null) setConfirmDelete(null);
           }}
         >
-          <div className="dialog-card">
+          <div ref={dialogRef} className="dialog-card">
             <h2 id="delete-notice-title" className="dialog-title">
               Delete “{confirmDelete.title}”?
             </h2>

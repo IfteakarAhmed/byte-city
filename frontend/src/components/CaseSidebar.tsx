@@ -33,59 +33,77 @@ export function CaseSidebar({ detail, selectedRun, runKey }: CaseSidebarProps) {
     return () => window.clearInterval(id);
   }, [hasLiveTempFreeze]);
 
-  return (
-    <aside className="case-sidebar" aria-label="Case details">
-      {/* 1. What we were unsure about */}
-      <section className="panel side-panel">
-        <h2 className="section-heading">What we were unsure about</h2>
-        {detail.unsure.length > 0 ? (
-          <ul className="side-unsure-list">
-            {detail.unsure.map((item, idx) => (
-              <li key={idx}>{item}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="side-muted">No open uncertainties recorded for this case.</p>
-        )}
-      </section>
+  const hasUnsure = detail.unsure.length > 0;
+  const hasActiveFreeze = detail.freezes.some(
+    (fz) => fz.status !== 'RELEASED' && fz.status !== 'LAPSED'
+  );
 
-      {/* 2. Freezes */}
-      <section className="panel side-panel">
-        <h2 className="section-heading">Freezes</h2>
-        {detail.freezes.length === 0 ? (
-          <p className="side-muted">No freezes placed on this case.</p>
-        ) : (
-          <ul className="side-list">
-            {detail.freezes.map((fz) => {
-              const cd =
-                fz.kind === 'TEMPORARY' && fz.status === 'ACTIVE'
-                  ? computeCityCountdown(fz.endsAt, selectedRun, runsFetchedAt, nowMs)
-                  : null;
-              return (
-                <li key={fz.id} className="freeze-item">
-                  <div className="freeze-top">
-                    <span className="freeze-amount num">{formatTk(fz.amount)}</span>
-                    <FreezeStatusTag status={fz.status} />
+  const unsurePanel = (
+    <section className="panel side-panel">
+      <h2 className="section-heading">What we were unsure about</h2>
+      {hasUnsure ? (
+        <ul className="side-unsure-list">
+          {detail.unsure.map((item, idx) => (
+            <li key={idx}>{item}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="side-muted">No open uncertainties recorded for this case.</p>
+      )}
+    </section>
+  );
+
+  const freezesPanel = (
+    <section className="panel side-panel">
+      <h2 className="section-heading">Freezes</h2>
+      {detail.freezes.length === 0 ? (
+        <p className="side-muted">No freezes placed on this case.</p>
+      ) : (
+        <ul className="side-list">
+          {detail.freezes.map((fz) => {
+            const cd =
+              fz.kind === 'TEMPORARY' && fz.status === 'ACTIVE'
+                ? computeCityCountdown(fz.endsAt, selectedRun, runsFetchedAt, nowMs)
+                : null;
+            return (
+              <li key={fz.id} className="freeze-item">
+                <div className="freeze-top">
+                  <span className="freeze-amount num">{formatTk(fz.amount)}</span>
+                  <FreezeStatusTag status={fz.status} />
+                </div>
+                <div className="freeze-meta">
+                  <span>
+                    {bankName(fz.bank)} · <span className="mono">{fz.account}</span>
+                  </span>
+                  <span>{fz.kind === 'PERMANENT' ? 'Permanent' : 'Temporary'}</span>
+                </div>
+                {fz.kind === 'TEMPORARY' && fz.endsAt && (
+                  <div className="freeze-countdown num">
+                    {cd
+                      ? `${cd.label} (${formatCityTime(fz.endsAt)})`
+                      : `Ends at ${formatCityTime(fz.endsAt)}`}
                   </div>
-                  <div className="freeze-meta">
-                    <span>
-                      {bankName(fz.bank)} · <span className="mono">{fz.account}</span>
-                    </span>
-                    <span>{fz.kind === 'PERMANENT' ? 'Permanent' : 'Temporary'}</span>
-                  </div>
-                  {fz.kind === 'TEMPORARY' && fz.endsAt && (
-                    <div className="freeze-countdown num">
-                      {cd
-                        ? `${cd.label} (${formatCityTime(fz.endsAt)})`
-                        : `Ends at ${formatCityTime(fz.endsAt)}`}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+
+  return (
+    <>
+      {(hasUnsure || hasActiveFreeze) && (
+        <aside className="case-side-priority" aria-label="Priority case details">
+          {hasUnsure && unsurePanel}
+          {hasActiveFreeze && freezesPanel}
+        </aside>
+      )}
+
+      <aside className="case-side-secondary" aria-label="Case details">
+        {!hasUnsure && unsurePanel}
+        {!hasActiveFreeze && freezesPanel}
 
       {/* 3. Linked cases */}
       <section className="panel side-panel">
@@ -184,6 +202,7 @@ export function CaseSidebar({ detail, selectedRun, runKey }: CaseSidebarProps) {
           </span>
         </div>
       </section>
-    </aside>
+      </aside>
+    </>
   );
 }

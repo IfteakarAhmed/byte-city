@@ -40,7 +40,7 @@
   height: 10px;
   border-radius: var(--radius-sm);
   overflow: hidden;
-  background-color: var(--neutral-bg);
+  background-color: #CFD8D5;
   gap: 2px;
 }
 
@@ -95,8 +95,8 @@
 }
 
 .legend-swatch.rest {
-  background-color: var(--neutral-bg);
-  border: 1px solid var(--line);
+  background-color: #C5CFCC;
+  border: 1px solid #8D9A96;
 }
 
 /* Tabs */

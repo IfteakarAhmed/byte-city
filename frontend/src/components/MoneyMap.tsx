@@ -437,7 +437,10 @@ export function MoneyMap({
                     e.preventDefault();
                     onTogglePin(node.id);
                   } else if (e.key === 'Escape') {
+                    e.preventDefault();
                     onClearPin();
+                    onHoverNode(null);
+                    e.currentTarget.blur();
                   }
                 }}
               >

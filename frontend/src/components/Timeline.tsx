@@ -6,6 +6,7 @@ import { DecisionLevelTag } from './StateBadge';
 interface TimelineProps {
   steps: CaseStep[];
   highlightedStepIds: Set<number>;
+  pinnedStepIds: Set<number>;
   correction: CaseCorrection | null;
   onSubmitCorrection: (stepId: number, note: string) => Promise<void>;
 }
@@ -13,6 +14,7 @@ interface TimelineProps {
 export function Timeline({
   steps,
   highlightedStepIds,
+  pinnedStepIds,
   correction,
   onSubmitCorrection,
 }: TimelineProps) {
@@ -34,6 +36,22 @@ export function Timeline({
       return first ? new Set([first.id]) : prev;
     });
   }, [steps]);
+
+  // Open matching decision(s) only when a map node is explicitly pinned (click or Enter), never on hover/focus
+  useEffect(() => {
+    if (pinnedStepIds.size === 0) return;
+    setOpenDecisions((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const step of steps) {
+        if (step.decision !== null && pinnedStepIds.has(step.id) && !next.has(step.id)) {
+          next.add(step.id);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [pinnedStepIds, steps]);
 
   const toggleDecision = (id: number) => {
     setOpenDecisions((prev) => {
@@ -117,6 +135,10 @@ export function Timeline({
                     {step.result}
                   </div>
 
+                  {step.decision && (
+                    <p className="timeline-decision-reason">{step.decision.reason}</p>
+                  )}
+
                   {hasDecision && (
                     <div className="timeline-decision-controls">
                       <button
@@ -135,8 +157,6 @@ export function Timeline({
 
                   {isOpen && step.decision && (
                     <div className="decision-card">
-                      <p className="decision-reason">{step.decision.reason}</p>
-
                       {/* Signals with points */}
                       {step.decision.signals.length > 0 && (
                         <div>

@@ -79,6 +79,21 @@ export function CaseDetailPage() {
 
   const effectiveNodeId = pinnedNodeId ?? hoveredNodeId;
 
+  useEffect(() => {
+    if (!effectiveNodeId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setPinnedNodeId(null);
+      setHoveredNodeId(null);
+      const active = document.activeElement as HTMLElement | SVGElement | null;
+      if (active && active.classList.contains('map-node-group') && 'blur' in active) {
+        active.blur();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [effectiveNodeId]);
+
   const hasStepLinks = useMemo(
     () => Boolean(detail?.steps.some((s) => s.nodeIds && s.nodeIds.length > 0)),
     [detail]
@@ -95,6 +110,17 @@ export function CaseDetailPage() {
     }
     return matched;
   }, [detail, effectiveNodeId]);
+
+  const pinnedStepIds = useMemo(() => {
+    const matched = new Set<number>();
+    if (!detail || !pinnedNodeId) return matched;
+    for (const step of detail.steps) {
+      if (step.nodeIds?.includes(pinnedNodeId)) {
+        matched.add(step.id);
+      }
+    }
+    return matched;
+  }, [detail, pinnedNodeId]);
 
   const handleCorrection = async (stepId: number, note: string) => {
     if (!detail) return;
@@ -184,6 +210,7 @@ export function CaseDetailPage() {
             <Timeline
               steps={detail.steps}
               highlightedStepIds={highlightedStepIds}
+              pinnedStepIds={pinnedStepIds}
               correction={detail.correction}
               onSubmitCorrection={handleCorrection}
             />

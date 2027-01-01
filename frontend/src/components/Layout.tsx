@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSession } from '../context/SessionContext';
 import { Run } from '../types/api';
 import { formatCityTime } from '../utils/format';
+import { useFocusTrap } from '../utils/useFocusTrap';
 import { RunStatusTag } from './StateBadge';
 
 interface LayoutProps {
@@ -41,6 +42,7 @@ export function Layout({ title, children }: LayoutProps) {
   const { me, signOut } = useSession();
   const { runs, selectedRun, setRunKey } = useSelectedRun();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const sidebarRef = useRef<HTMLElement | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -49,14 +51,8 @@ export function Layout({ title, children }: LayoutProps) {
     setDrawerOpen(false);
   }, [location.pathname]);
 
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrawerOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [drawerOpen]);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  useFocusTrap(drawerOpen, sidebarRef, closeDrawer);
 
   const runSuffix = searchParams.get('run')
     ? `?run=${encodeURIComponent(searchParams.get('run')!)}`
@@ -85,6 +81,10 @@ export function Layout({ title, children }: LayoutProps) {
 
   return (
     <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
+
       <div
         className={`drawer-backdrop${drawerOpen ? ' open' : ''}`}
         onClick={() => setDrawerOpen(false)}
@@ -92,6 +92,7 @@ export function Layout({ title, children }: LayoutProps) {
       />
 
       <aside
+        ref={sidebarRef}
         className={`sidebar nav-drawer${drawerOpen ? ' open' : ''}`}
         aria-label="Primary navigation"
       >
@@ -190,7 +191,9 @@ export function Layout({ title, children }: LayoutProps) {
           </div>
         </header>
 
-        <main className="main-content">{children}</main>
+        <main id="main-content" tabIndex={-1} className="main-content">
+          {children}
+        </main>
       </div>
     </div>
   );
