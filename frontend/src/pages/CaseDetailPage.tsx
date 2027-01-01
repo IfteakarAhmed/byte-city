@@ -189,7 +189,7 @@ export function CaseDetailPage() {
             />
             <CaseSidebar
               detail={detail}
-              cityNow={selectedRun?.cityNow ?? null}
+              selectedRun={selectedRun}
               runKey={runKey}
             />
           </div>

@@ -114,10 +114,13 @@ export function Layout({ title, children }: LayoutProps) {
 
         <nav className="sidebar-nav">
           {navItems.map((item) => {
-            const isCases = item.matchPath === '/cases';
-            const isActive = isCases
-              ? location.pathname === '/cases' || location.pathname.startsWith('/cases/')
-              : location.pathname === item.matchPath;
+            const isActive =
+              item.matchPath === '/cases'
+                ? location.pathname === '/cases' || location.pathname.startsWith('/cases/')
+                : item.matchPath === '/documents'
+                  ? location.pathname === '/documents' ||
+                    location.pathname.startsWith('/documents/')
+                  : location.pathname === item.matchPath;
             return (
               <NavLink
                 key={item.matchPath}

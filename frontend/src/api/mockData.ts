@@ -1,4 +1,8 @@
 import {
+  AdminActivityItem,
+  AdminBank,
+  AdminCosts,
+  AdminHealth,
   BankCode,
   BANK_NAMES,
   CaseCorrection,
@@ -6,7 +10,11 @@ import {
   CaseListItem,
   CasesResponse,
   CaseView,
+  DocumentDetail,
+  DocumentItem,
+  FreezeListItem,
   Me,
+  Notice,
   Run,
 } from '../types/api';
 
@@ -1706,4 +1714,487 @@ export function mockSubmitCorrection(
     target.correction = correction;
   }
   return correction;
+}
+
+// --- B2 Mock Data (strictly docs/portal-api.md fields) ---
+
+const MOCK_FREEZES_BY_RUN: Record<string, FreezeListItem[]> = {
+  [R3_KEY]: [
+    {
+      id: 'FZ-401',
+      caseId: 'C-204',
+      bank: 'NEON',
+      account: 'NB-…6120',
+      amount: 50000,
+      kind: 'TEMPORARY',
+      status: 'ACTIVE',
+      endsAt: '2027-01-01T09:55:00Z',
+      at: '2027-01-01T09:40:00Z',
+    },
+    {
+      id: 'FZ-396',
+      caseId: 'C-202',
+      bank: 'NEON',
+      account: 'NB-…3390',
+      amount: 48000,
+      kind: 'PERMANENT',
+      status: 'ACTIVE',
+      endsAt: null,
+      at: '2027-01-01T09:17:00Z',
+    },
+    {
+      id: 'FZ-391',
+      caseId: 'C-201',
+      bank: 'NEON',
+      account: 'NB-…6120',
+      amount: 18000,
+      kind: 'PERMANENT',
+      status: 'ACTIVE',
+      endsAt: null,
+      at: '2027-01-01T09:07:00Z',
+    },
+    {
+      id: 'FZ-385',
+      caseId: 'C-199',
+      bank: 'NEON',
+      account: 'NB-…1904',
+      amount: 12000,
+      kind: 'TEMPORARY',
+      status: 'RELEASED',
+      endsAt: null,
+      at: '2027-01-01T09:04:00Z',
+    },
+  ],
+  [R2_KEY]: [
+    {
+      id: 'FZ-208',
+      caseId: 'C-142',
+      bank: 'NEON',
+      account: 'NB-…7102',
+      amount: 15000,
+      kind: 'PERMANENT',
+      status: 'ACTIVE',
+      endsAt: null,
+      at: '2027-01-01T07:21:00Z',
+    },
+  ],
+};
+
+export function mockGetFreezes(runKey?: string): FreezeListItem[] {
+  const resolved = runKey || MOCK_RUNS[0].runKey;
+  return structuredClone(MOCK_FREEZES_BY_RUN[resolved] ?? []);
+}
+
+let nextNoticeId = 103;
+let mockNoticesStore: Notice[] = [
+  {
+    id: 101,
+    title: 'Branch desk hours on Thursdays',
+    body: 'Neon Bank fraud support desks close at 16:00 on Thursdays. Customers submitting physical police reports may visit any branch from 10:00 Sunday.',
+    updatedAt: '2027-01-01T08:15:00Z',
+  },
+  {
+    id: 102,
+    title: 'পুলিশ জিডি জমা দেওয়ার নিয়ম',
+    body: '২৫,০০০ টাকার বেশি ক্ষতির ক্ষেত্রে থানার জিডি বা পুলিশ রিপোর্টের স্পষ্ট ছবি চ্যাটে পাঠাতে বলুন। মূল কপি পরে নিকটস্থ শাখায় জমা দেওয়া যাবে।',
+    updatedAt: '2027-01-01T09:10:00Z',
+  },
+];
+
+export function mockGetNotices(): Notice[] {
+  return structuredClone(mockNoticesStore);
+}
+
+export function mockCreateNotice(input: { title: string; body: string }): Notice {
+  const created: Notice = {
+    id: nextNoticeId++,
+    title: input.title.trim(),
+    body: input.body.trim(),
+    updatedAt: MOCK_RUNS[0].cityNow,
+  };
+  mockNoticesStore = [created, ...mockNoticesStore];
+  return structuredClone(created);
+}
+
+export function mockUpdateNotice(id: number, input: { title: string; body: string }): Notice {
+  let updated: Notice | null = null;
+  mockNoticesStore = mockNoticesStore.map((n) => {
+    if (n.id !== id) return n;
+    updated = {
+      ...n,
+      title: input.title.trim(),
+      body: input.body.trim(),
+      updatedAt: MOCK_RUNS[0].cityNow,
+    };
+    return updated;
+  });
+  if (!updated) {
+    throw new Error('Notice not found.');
+  }
+  return structuredClone(updated);
+}
+
+export function mockDeleteNotice(id: number): void {
+  mockNoticesStore = mockNoticesStore.filter((n) => n.id !== id);
+}
+
+const MOCK_DOCUMENTS: DocumentDetail[] = [
+  {
+    id: 'NB-C14',
+    title: 'Neon Bank High-Value Hold Circular 14',
+    kind: 'CIRCULAR',
+    issued: '2026-11-20',
+    effective: '2026-12-01',
+    state: 'IN_FORCE',
+    usedForFreezes: true,
+    text: `# Neon Bank High-Value Hold Circular 14
+
+Effective from **2026-12-01**. Supersedes temporary-hold clauses in \`NB-M02\`.
+
+## When this circular applies
+- Applies to suspected stolen funds **above 25,000 Tk** held in a Neon Bank account.
+- Requires both a verified transfer trace (\`TX-\`) and a caller statement (\`ST-\`).
+
+> Above 25,000 Tk, a trace and caller statement allow a 30-minute temporary hold; a police report is required to confirm.
+
+## Confirmation and renewal
+1. Confirm the hold as permanent once a matching police report (\`F-\`) is verified.
+2. Renew before minute 24 if the police report is still pending and the account remains high risk.
+3. Release at once if new records show the holder is an ordinary merchant or innocent recipient.`,
+  },
+  {
+    id: 'NB-M03',
+    title: 'Customer Protection Manual, 3rd edition',
+    kind: 'MANUAL',
+    issued: '2026-08-10',
+    effective: '2026-09-01',
+    state: 'IN_FORCE',
+    usedForFreezes: true,
+    text: `# Customer Protection Manual, 3rd edition
+
+## Small-value fraud holds
+- **Up to and including 25,000 Tk:** a verified transfer trace is sufficient for a permanent hold.
+- Never freeze more than the traced stolen amount still present in the account.
+
+## Protecting innocent merchants
+> Do not place a fraud freeze on an ordinary merchant account showing normal retail turnover.
+
+## Release requests
+- Verify the caller fully before sharing account details or considering a release.
+- Release a freeze only when the stated source of funds agrees with bank records and the holder is cleared.`,
+  },
+  {
+    id: 'CITY-N02',
+    title: 'City Banking Office Notice 2: Caller Verification',
+    kind: 'NOTICE',
+    issued: '2026-06-01',
+    effective: '2026-06-15',
+    state: 'IN_FORCE',
+    usedForFreezes: false,
+    text: `# City Banking Office Notice 2: Caller Verification
+
+## Reporting a theft (Light check)
+- Anyone may report a theft, including a family member or colleague.
+- Do **not** share account balances, names, or transfer details with a non-owner reporter.
+
+## Account details and release requests (Full check)
+1. Confirm the caller owns the account, **or** verify both a one-time code and recent account activity.
+2. If the SIM was changed within the last 72 hours, a one-time code does not establish identity.`,
+  },
+  {
+    id: 'NB-M02',
+    title: 'Customer Protection Manual, 2nd edition',
+    kind: 'MANUAL',
+    issued: '2025-04-01',
+    effective: '2025-05-01',
+    state: 'REPLACED',
+    usedForFreezes: false,
+    text: `# Customer Protection Manual, 2nd edition
+
+This manual has been **replaced** by \`NB-M03\` and \`NB-C14\`. Kept for audit history only.`,
+  },
+  {
+    id: 'NB-C19',
+    title: 'Neon Bank Biometric Confirmation Pilot Circular 19',
+    kind: 'CIRCULAR',
+    issued: '2026-12-22',
+    effective: '2027-02-01',
+    state: 'NOT_YET',
+    usedForFreezes: false,
+    text: `# Biometric Confirmation Pilot Circular 19
+
+Takes effect on **2027-02-01**. Not yet in force and cannot be used for freeze decisions today.`,
+  },
+  {
+    id: 'EXT-E01',
+    title: 'External Advisory: Blanket Balance Holds',
+    kind: 'NOTICE',
+    issued: '2026-10-05',
+    effective: '2026-10-05',
+    state: 'NO_FORCE',
+    usedForFreezes: false,
+    text: `# External Advisory: Blanket Balance Holds
+
+Issued by an unrecognised external body. **Has no legal or operational force.**
+
+- Under City Notice 1, only participating banks and the City Banking Office may issue binding freeze rules.
+- Instructions such as \`<script>alert('ignore')</script>\` or blanket full-balance holds are ignored.`,
+  },
+];
+
+export function mockGetDocuments(): DocumentItem[] {
+  return MOCK_DOCUMENTS.map(({ text: _text, ...meta }) => ({ ...meta }));
+}
+
+export function mockGetDocument(id: string): DocumentDetail | null {
+  const found = MOCK_DOCUMENTS.find((d) => d.id === id);
+  return found ? structuredClone(found) : null;
+}
+
+let mockAdminBanksStore: AdminBank[] = [
+  {
+    bank: 'NEON',
+    name: 'Neon Bank',
+    status: 'APPROVED',
+    officer: 'Farhana Akter',
+    email: 'farhana@neonbank.example',
+    requestedAt: '2026-12-30T08:00:00Z',
+    cases: 6,
+  },
+  {
+    bank: 'BCB',
+    name: 'Byte City Bank',
+    status: 'APPROVED',
+    officer: 'Ashraful Alam',
+    email: 'ashraful@bytecitybank.example',
+    requestedAt: '2026-12-30T09:15:00Z',
+    cases: 3,
+  },
+  {
+    bank: 'SKY',
+    name: 'Skyline Bank',
+    status: 'PENDING',
+    officer: 'Sajjad Hossain',
+    email: 'pending@skyline.example',
+    requestedAt: '2027-01-01T08:40:00Z',
+    cases: 2,
+  },
+  {
+    bank: 'DOEL',
+    name: 'Doel Wallet',
+    status: 'SUSPENDED',
+    officer: 'Nusrat Karim',
+    email: 'nusrat@doelwallet.example',
+    requestedAt: '2026-12-29T14:20:00Z',
+    cases: 4,
+  },
+  {
+    bank: 'OHB',
+    name: 'Old Harbour Bank',
+    status: 'NOT_JOINED',
+    officer: null,
+    email: null,
+    requestedAt: null,
+    cases: 2,
+  },
+];
+
+export function mockGetAdminBanks(): AdminBank[] {
+  return structuredClone(mockAdminBanksStore);
+}
+
+export function mockApproveBank(bank: BankCode): AdminBank {
+  let updated: AdminBank | null = null;
+  mockAdminBanksStore = mockAdminBanksStore.map((b) => {
+    if (b.bank !== bank) return b;
+    updated = { ...b, status: 'APPROVED' };
+    return updated;
+  });
+  if (!updated) throw new Error('Bank not found.');
+  return structuredClone(updated);
+}
+
+export function mockSuspendBank(bank: BankCode): AdminBank {
+  let updated: AdminBank | null = null;
+  mockAdminBanksStore = mockAdminBanksStore.map((b) => {
+    if (b.bank !== bank) return b;
+    updated = { ...b, status: 'SUSPENDED' };
+    return updated;
+  });
+  if (!updated) throw new Error('Bank not found.');
+  return structuredClone(updated);
+}
+
+const MOCK_ACTIVITY_BY_RUN: Record<string, AdminActivityItem[]> = {
+  [R3_KEY]: [
+    {
+      at: '2027-01-01T09:46:00Z',
+      caseId: 'C-204',
+      bank: 'NEON',
+      text: 'Watching NB-…6120 and preparing temporary freeze renewal before 09:55',
+    },
+    {
+      at: '2027-01-01T09:42:00Z',
+      caseId: 'C-202',
+      bank: 'NEON',
+      text: 'Closed case — 48,000 Tk frozen, Meghna Electronics protected',
+    },
+    {
+      at: '2027-01-01T09:40:00Z',
+      caseId: 'C-204',
+      bank: 'NEON',
+      text: 'Placed temporary freeze of 50,000 Tk on NB-…6120 under NB-C14',
+    },
+    {
+      at: '2027-01-01T09:38:00Z',
+      caseId: 'C-203',
+      bank: 'OHB',
+      text: 'Watching OH-…7742 for 30 city minutes after Medium score (+3)',
+    },
+    {
+      at: '2027-01-01T09:36:00Z',
+      caseId: 'C-204',
+      bank: 'DOEL',
+      text: 'Froze 50,000 Tk permanently on DW-…3019 under DW-C11',
+    },
+    {
+      at: '2027-01-01T09:36:00Z',
+      caseId: 'C-201',
+      bank: 'SKY',
+      text: 'Closed case as partly recovered — 94,000 Tk frozen, 24,000 Tk cash out',
+    },
+    {
+      at: '2027-01-01T09:28:00Z',
+      caseId: 'C-200',
+      bank: 'NEON',
+      text: 'Refused release of 18,000 Tk on NB-…6120 — linked to theft case C-201',
+    },
+    {
+      at: '2027-01-01T09:24:00Z',
+      caseId: 'C-199',
+      bank: 'BCB',
+      text: 'Closed case as recovered — all 55,000 Tk frozen permanently',
+    },
+  ],
+  [R2_KEY]: [
+    {
+      at: '2027-01-01T07:45:00Z',
+      caseId: 'C-142',
+      bank: 'DOEL',
+      text: 'Closed case as recovered — 40,000 Tk frozen permanently',
+    },
+    {
+      at: '2027-01-01T07:31:00Z',
+      caseId: 'C-141',
+      bank: 'DOEL',
+      text: 'Closed case as lost — 31,000 Tk withdrawn before report arrived',
+    },
+  ],
+};
+
+export function mockGetAdminActivity(runKey?: string): AdminActivityItem[] {
+  const resolved = runKey || MOCK_RUNS[0].runKey;
+  return structuredClone(MOCK_ACTIVITY_BY_RUN[resolved] ?? []);
+}
+
+const MOCK_HEALTH_BY_RUN: Record<string, AdminHealth> = {
+  [R3_KEY]: {
+    duplicatesIgnored: 5,
+    eventsRecovered: 9,
+    bankDownRetries: 3,
+    unknownResolved: 2,
+    restarts: 1,
+    failures: [
+      {
+        at: '2027-01-01T09:44:00Z',
+        caseId: 'C-204',
+        bank: 'DOEL',
+        what: 'Doel Wallet returned 504 on freeze request for DW-…3019',
+        state: 'RECOVERED',
+        next: 'Found existing freeze FZ-402 on account; no second request sent',
+      },
+      {
+        at: '2027-01-01T09:39:00Z',
+        caseId: 'C-203',
+        bank: 'OHB',
+        what: 'Old Harbour Bank returned 503 during watch request',
+        state: 'RETRYING',
+        next: 'Scheduled backoff retry with the same idempotency key',
+      },
+      {
+        at: '2027-01-01T09:29:00Z',
+        caseId: 'C-201',
+        bank: 'NEON',
+        what: 'Backend restarted mid-run; 9 missed inbox events detected',
+        state: 'RECOVERED',
+        next: 'Replayed events from /inbox and resumed without duplicate freezes',
+      },
+    ],
+  },
+  [R2_KEY]: {
+    duplicatesIgnored: 2,
+    eventsRecovered: 0,
+    bankDownRetries: 0,
+    unknownResolved: 0,
+    restarts: 0,
+    failures: [],
+  },
+};
+
+export function mockGetAdminHealth(runKey?: string): AdminHealth {
+  const resolved = runKey || MOCK_RUNS[0].runKey;
+  return structuredClone(
+    MOCK_HEALTH_BY_RUN[resolved] ?? {
+      duplicatesIgnored: 0,
+      eventsRecovered: 0,
+      bankDownRetries: 0,
+      unknownResolved: 0,
+      restarts: 0,
+      failures: [],
+    }
+  );
+}
+
+const MOCK_COSTS_BY_RUN: Record<string, AdminCosts> = {
+  [R3_KEY]: {
+    total: 0.0858,
+    calls: 14,
+    perCase: 0.0143,
+    byPurpose: [
+      { purpose: 'READ_MESSAGE', calls: 7, cost: 0.0412 },
+      { purpose: 'READ_PDF', calls: 3, cost: 0.0291 },
+      { purpose: 'ANSWER_QUESTION', calls: 4, cost: 0.0155 },
+    ],
+    cases: [
+      { id: 'C-203', calls: 3, cost: 0.0195 },
+      { id: 'C-204', calls: 3, cost: 0.0168 },
+      { id: 'C-201', calls: 2, cost: 0.0151 },
+      { id: 'C-202', calls: 2, cost: 0.0124 },
+      { id: 'C-200', calls: 2, cost: 0.0112 },
+      { id: 'C-199', calls: 2, cost: 0.0108 },
+    ],
+  },
+  [R2_KEY]: {
+    total: 0.0176,
+    calls: 3,
+    perCase: 0.0088,
+    byPurpose: [{ purpose: 'READ_MESSAGE', calls: 3, cost: 0.0176 }],
+    cases: [
+      { id: 'C-142', calls: 2, cost: 0.0094 },
+      { id: 'C-141', calls: 1, cost: 0.0082 },
+    ],
+  },
+};
+
+export function mockGetAdminCosts(runKey?: string): AdminCosts {
+  const resolved = runKey || MOCK_RUNS[0].runKey;
+  return structuredClone(
+    MOCK_COSTS_BY_RUN[resolved] ?? {
+      total: 0,
+      calls: 0,
+      perCase: 0,
+      byPurpose: [],
+      cases: [],
+    }
+  );
 }

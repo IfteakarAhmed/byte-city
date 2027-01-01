@@ -6,6 +6,7 @@ interface SessionContextValue {
   me: Me | null;
   loading: boolean;
   runs: Run[];
+  runsFetchedAt: number;
   runsLoading: boolean;
   runsError: string | null;
   setMe: (me: Me | null) => void;
@@ -20,6 +21,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
   const [runs, setRuns] = useState<Run[]>([]);
+  const [runsFetchedAt, setRunsFetchedAt] = useState<number>(() => Date.now());
   const [runsLoading, setRunsLoading] = useState(false);
   const [runsError, setRunsError] = useState<string | null>(null);
 
@@ -60,6 +62,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     try {
       const list = await getRuns();
       setRuns(list);
+      setRunsFetchedAt(Date.now());
       return list;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not load runs.';
@@ -97,7 +100,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (me?.status !== 'APPROVED' || !hasActiveRun) return;
     const id = window.setInterval(() => {
       void getRuns()
-        .then((list) => setRuns(list))
+        .then((list) => {
+          setRuns(list);
+          setRunsFetchedAt(Date.now());
+        })
         .catch(() => {});
     }, 3000);
     return () => window.clearInterval(id);
@@ -118,6 +124,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         me,
         loading,
         runs,
+        runsFetchedAt,
         runsLoading,
         runsError,
         setMe,

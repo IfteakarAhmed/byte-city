@@ -13,6 +13,7 @@ import './styles/layout.css';
 import './styles/auth.css';
 import './styles/cases.css';
 import './styles/case-detail.css';
+import './styles/screens.css';
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

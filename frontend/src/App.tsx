@@ -1,9 +1,15 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { SessionProvider, useSession } from './context/SessionContext';
+import { AdminActivityPage } from './pages/AdminActivityPage';
+import { AdminBanksPage } from './pages/AdminBanksPage';
+import { AdminCostPage } from './pages/AdminCostPage';
+import { AdminFailuresPage } from './pages/AdminFailuresPage';
 import { CaseDetailPage } from './pages/CaseDetailPage';
 import { CasesPage } from './pages/CasesPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
+import { DocumentsPage } from './pages/DocumentsPage';
+import { FreezesPage } from './pages/FreezesPage';
+import { NoticesPage } from './pages/NoticesPage';
 import { SignInPage } from './pages/SignInPage';
 import { SignUpPage } from './pages/SignUpPage';
 import { SuspendedPage } from './pages/SuspendedPage';
@@ -30,6 +36,16 @@ function RequireApproved({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function RequireAdmin({ children }: { children: React.ReactNode }) {
+  const { me, loading } = useSession();
+  if (loading) return <LoadingScreen />;
+  if (!me) return <Navigate to="/signin" replace />;
+  if (me.status === 'PENDING') return <Navigate to="/waiting" replace />;
+  if (me.status === 'SUSPENDED') return <Navigate to="/suspended" replace />;
+  if (me.role !== 'ADMIN') return <Navigate to="/cases" replace />;
+  return <>{children}</>;
+}
+
 function PublicOnly({ children }: { children: React.ReactNode }) {
   const { me, loading } = useSession();
   if (loading) return <LoadingScreen />;
@@ -41,7 +57,13 @@ function PublicOnly({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function StatusRoute({ expected, element }: { expected: 'PENDING' | 'SUSPENDED'; element: React.ReactNode }) {
+function StatusRoute({
+  expected,
+  element,
+}: {
+  expected: 'PENDING' | 'SUSPENDED';
+  element: React.ReactNode;
+}) {
   const { me, loading } = useSession();
   if (loading) return <LoadingScreen />;
   if (!me) return <Navigate to="/signin" replace />;
@@ -103,10 +125,7 @@ export function App() {
             path="/freezes"
             element={
               <RequireApproved>
-                <PlaceholderPage
-                  title="Freezes"
-                  description="Active and past freezes placed for your bank will appear here with temporary countdowns."
-                />
+                <FreezesPage />
               </RequireApproved>
             }
           />
@@ -114,10 +133,7 @@ export function App() {
             path="/notices"
             element={
               <RequireApproved>
-                <PlaceholderPage
-                  title="Notices"
-                  description="Bank notices for customer replies will appear here. A notice can never allow a freeze."
-                />
+                <NoticesPage />
               </RequireApproved>
             }
           />
@@ -125,10 +141,15 @@ export function App() {
             path="/documents"
             element={
               <RequireApproved>
-                <PlaceholderPage
-                  title="Documents"
-                  description="Read-only bank manuals, circulars, and City Banking Office notices will appear here."
-                />
+                <DocumentsPage />
+              </RequireApproved>
+            }
+          />
+          <Route
+            path="/documents/:id"
+            element={
+              <RequireApproved>
+                <DocumentsPage />
               </RequireApproved>
             }
           />
@@ -136,45 +157,33 @@ export function App() {
           <Route
             path="/admin/banks"
             element={
-              <RequireApproved>
-                <PlaceholderPage
-                  title="Banks"
-                  description="Approve new bank requests or suspend portal access from this screen."
-                />
-              </RequireApproved>
+              <RequireAdmin>
+                <AdminBanksPage />
+              </RequireAdmin>
             }
           />
           <Route
             path="/admin/activity"
             element={
-              <RequireApproved>
-                <PlaceholderPage
-                  title="Activity"
-                  description="Live cross-bank activity for the selected run will appear here."
-                />
-              </RequireApproved>
+              <RequireAdmin>
+                <AdminActivityPage />
+              </RequireAdmin>
             }
           />
           <Route
             path="/admin/failures"
             element={
-              <RequireApproved>
-                <PlaceholderPage
-                  title="Failures"
-                  description="Ignored duplicates, recovered events, retries, and resolved timeouts will appear here."
-                />
-              </RequireApproved>
+              <RequireAdmin>
+                <AdminFailuresPage />
+              </RequireAdmin>
             }
           />
           <Route
             path="/admin/cost"
             element={
-              <RequireApproved>
-                <PlaceholderPage
-                  title="Cost"
-                  description="Measured LLM cost in total, per case, and by purpose will appear here."
-                />
-              </RequireApproved>
+              <RequireAdmin>
+                <AdminCostPage />
+              </RequireAdmin>
             }
           />
 

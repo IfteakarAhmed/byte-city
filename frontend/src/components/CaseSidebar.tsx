@@ -1,23 +1,37 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CaseDetail } from '../types/api';
+import { useSession } from '../context/SessionContext';
+import { CaseDetail, Run } from '../types/api';
 import {
   bankName,
+  computeCityCountdown,
   formatCityTime,
   formatTk,
   formatUsd,
-  minutesRemaining,
   relationLabel,
 } from '../utils/format';
 import { FileResultTag, FreezeStatusTag } from './StateBadge';
 
 interface CaseSidebarProps {
   detail: CaseDetail;
-  cityNow: string | null;
+  selectedRun: Run | null;
   runKey: string | undefined;
 }
 
-export function CaseSidebar({ detail, cityNow, runKey }: CaseSidebarProps) {
+export function CaseSidebar({ detail, selectedRun, runKey }: CaseSidebarProps) {
+  const { runsFetchedAt } = useSession();
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const linkSuffix = runKey ? `?run=${encodeURIComponent(runKey)}` : '';
+
+  const hasLiveTempFreeze =
+    selectedRun?.status === 'RUNNING' &&
+    detail.freezes.some((fz) => fz.kind === 'TEMPORARY' && fz.status === 'ACTIVE');
+
+  useEffect(() => {
+    if (!hasLiveTempFreeze) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasLiveTempFreeze]);
 
   return (
     <aside className="case-sidebar" aria-label="Case details">
@@ -43,9 +57,9 @@ export function CaseSidebar({ detail, cityNow, runKey }: CaseSidebarProps) {
         ) : (
           <ul className="side-list">
             {detail.freezes.map((fz) => {
-              const minsLeft =
+              const cd =
                 fz.kind === 'TEMPORARY' && fz.status === 'ACTIVE'
-                  ? minutesRemaining(fz.endsAt, cityNow)
+                  ? computeCityCountdown(fz.endsAt, selectedRun, runsFetchedAt, nowMs)
                   : null;
               return (
                 <li key={fz.id} className="freeze-item">
@@ -61,8 +75,8 @@ export function CaseSidebar({ detail, cityNow, runKey }: CaseSidebarProps) {
                   </div>
                   {fz.kind === 'TEMPORARY' && fz.endsAt && (
                     <div className="freeze-countdown num">
-                      {minsLeft !== null
-                        ? `Ends in ${minsLeft} city min (${formatCityTime(fz.endsAt)})`
+                      {cd
+                        ? `${cd.label} (${formatCityTime(fz.endsAt)})`
                         : `Ends at ${formatCityTime(fz.endsAt)}`}
                     </div>
                   )}

@@ -234,3 +234,91 @@ export interface CaseDetail extends Omit<CaseListItem, 'unsure'> {
   };
   correction: CaseCorrection | null;
 }
+
+export interface FreezeListItem extends CaseFreeze {
+  caseId: string;
+  at: string;
+}
+
+export interface Notice {
+  id: number;
+  title: string;
+  body: string;
+  updatedAt: string;
+}
+
+export type DocumentKind = 'MANUAL' | 'CIRCULAR' | 'NOTICE';
+export type DocumentState = 'IN_FORCE' | 'REPLACED' | 'NOT_YET' | 'NO_FORCE';
+
+export interface DocumentItem {
+  id: string;
+  title: string;
+  kind: DocumentKind;
+  issued: string;
+  effective: string;
+  state: DocumentState;
+  usedForFreezes: boolean;
+}
+
+export interface DocumentDetail extends DocumentItem {
+  text: string;
+}
+
+export type AdminBankStatus = 'PENDING' | 'APPROVED' | 'SUSPENDED' | 'NOT_JOINED';
+
+export interface AdminBank {
+  bank: BankCode;
+  name: string;
+  status: AdminBankStatus;
+  officer: string | null;
+  email: string | null;
+  requestedAt: string | null;
+  cases: number;
+}
+
+export interface AdminActivityItem {
+  at: string;
+  caseId: string;
+  bank: BankCode;
+  text: string;
+}
+
+export type FailureState = 'RECOVERED' | 'RETRYING' | 'FAILED';
+
+export interface AdminFailureItem {
+  at: string;
+  caseId: string;
+  bank: BankCode;
+  what: string;
+  state: FailureState;
+  next: string;
+}
+
+export interface AdminHealth {
+  duplicatesIgnored: number;
+  eventsRecovered: number;
+  bankDownRetries: number;
+  unknownResolved: number;
+  restarts: number;
+  failures: AdminFailureItem[];
+}
+
+export interface AdminCostByPurpose {
+  purpose: string;
+  calls: number;
+  cost: number;
+}
+
+export interface AdminCostByCase {
+  id: string;
+  calls: number;
+  cost: number;
+}
+
+export interface AdminCosts {
+  total: number;
+  calls: number;
+  perCase: number;
+  byPurpose: AdminCostByPurpose[];
+  cases: AdminCostByCase[];
+}

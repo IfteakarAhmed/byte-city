@@ -1,12 +1,17 @@
 import {
+  AdminBankStatus,
   BANK_NAMES,
   BankCode,
   CaseOutcome,
   CaseStatus,
   CallerRelation,
   DecisionLevel,
+  DocumentKind,
+  DocumentState,
+  FailureState,
   FileResult,
   FreezeStatus,
+  Run,
   RunStatus,
   StepKind,
 } from '../types/api';
@@ -54,6 +59,48 @@ export function minutesRemaining(endsAt: string | null, cityNow: string | null):
   const now = new Date(cityNow).getTime();
   if (Number.isNaN(end) || Number.isNaN(now)) return null;
   return Math.max(0, Math.round((end - now) / 60000));
+}
+
+export interface CityCountdown {
+  remainingCitySeconds: number;
+  remainingCityMinutes: number;
+  label: string;
+  urgent: boolean;
+}
+
+export function computeCityCountdown(
+  endsAt: string | null,
+  run: Run | null,
+  runsFetchedAt: number,
+  nowMs: number
+): CityCountdown | null {
+  if (!endsAt || !run) return null;
+  const endMs = Date.parse(endsAt);
+  const baseCityNowMs = Date.parse(run.cityNow);
+  if (Number.isNaN(endMs) || Number.isNaN(baseCityNowMs)) return null;
+
+  let currentCityNowMs = baseCityNowMs;
+  if (run.status === 'RUNNING' && run.secondsPerMinute > 0) {
+    const elapsedRealSec = Math.max(0, (nowMs - runsFetchedAt) / 1000);
+    const elapsedCityMs = (elapsedRealSec / run.secondsPerMinute) * 60_000;
+    currentCityNowMs += elapsedCityMs;
+  }
+
+  const remainingCitySeconds = Math.max(0, Math.floor((endMs - currentCityNowMs) / 1000));
+  const remainingCityMinutes = Math.ceil(remainingCitySeconds / 60);
+  const mins = Math.floor(remainingCitySeconds / 60);
+  const secs = remainingCitySeconds % 60;
+  const label =
+    remainingCitySeconds === 0
+      ? 'Ended'
+      : `${mins}m ${String(secs).padStart(2, '0')}s city time`;
+
+  return {
+    remainingCitySeconds,
+    remainingCityMinutes,
+    label,
+    urgent: remainingCitySeconds > 0 && remainingCityMinutes <= 10,
+  };
 }
 
 export function bankName(code: BankCode | 'CASH' | string): string {
@@ -192,5 +239,71 @@ export function evidenceKindLabel(kind: string): string {
       return 'Caller file';
     default:
       return kind;
+  }
+}
+
+export function documentKindLabel(kind: DocumentKind): string {
+  switch (kind) {
+    case 'MANUAL':
+      return 'Manual';
+    case 'CIRCULAR':
+      return 'Circular';
+    case 'NOTICE':
+      return 'Notice';
+  }
+}
+
+export function documentStateLabel(state: DocumentState): string {
+  switch (state) {
+    case 'IN_FORCE':
+      return 'In force';
+    case 'REPLACED':
+      return 'Replaced';
+    case 'NOT_YET':
+      return 'Not yet in force';
+    case 'NO_FORCE':
+      return 'No force';
+  }
+}
+
+export function adminBankStatusLabel(status: AdminBankStatus): string {
+  switch (status) {
+    case 'PENDING':
+      return 'Pending approval';
+    case 'APPROVED':
+      return 'Approved';
+    case 'SUSPENDED':
+      return 'Suspended';
+    case 'NOT_JOINED':
+      return 'Not joined';
+  }
+}
+
+export function failureStateLabel(state: FailureState): string {
+  switch (state) {
+    case 'RECOVERED':
+      return 'Recovered';
+    case 'RETRYING':
+      return 'Retrying';
+    case 'FAILED':
+      return 'Failed';
+  }
+}
+
+export function costPurposeLabel(purpose: string): string {
+  switch (purpose) {
+    case 'READ_MESSAGE':
+      return 'Read customer message';
+    case 'READ_PDF':
+      return 'Read attached PDF';
+    case 'ANSWER_QUESTION':
+      return 'Answer customer question';
+    case 'RULE_CHANGE':
+      return 'Parse rule change';
+    default:
+      return purpose
+        .toLowerCase()
+        .replace(/_/g, ' ')
+        .replace(/^\w/, (c) => c.toUpperCase());
   }
 }
