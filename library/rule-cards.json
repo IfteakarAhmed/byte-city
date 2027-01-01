@@ -1,0 +1,357 @@
+{
+ "note": "Drafted from the city documents. A person must check every card before needs_review becomes false.",
+ "issuers_with_force": {
+  "list": [
+   "BCB",
+   "DOEL",
+   "NEON",
+   "OHB",
+   "SKY",
+   "CITY"
+  ],
+  "source": "CN-01 rule 1"
+ },
+ "precedence": {
+  "rule": "same bank: later effective date wins; a circular wins over a manual; no force before the effective date",
+  "source": "CN-01 rules 3-4"
+ },
+ "cards": [
+  {
+   "document_id": "BC-M04",
+   "bank": "BCB",
+   "action": "FREEZE",
+   "required_evidence": [
+    "TRACE"
+   ],
+   "effective": "2026-03-01",
+   "quote": "Freeze only the reported money that reached the account, never the whole balance.",
+   "max_per_request": null,
+   "approval_over": 100000,
+   "file_required_over": null,
+   "file_type": null,
+   "split_allowed": false,
+   "second_request_same_case": false,
+   "temporary_minutes": null,
+   "night_channel": null,
+   "needs_review": true,
+   "result": "PERMANENT (verify)"
+  },
+  {
+   "document_id": "BC-M04",
+   "bank": "BCB",
+   "action": "RELEASE",
+   "required_evidence": [
+    "ACCOUNT_CHECK",
+    "TRACE",
+    "STATEMENT"
+   ],
+   "effective": "2026-03-01",
+   "quote": "The payment must fit the account's normal business.",
+   "max_per_request": null,
+   "approval_over": null,
+   "file_required_over": null,
+   "file_type": null,
+   "split_allowed": null,
+   "second_request_same_case": null,
+   "temporary_minutes": null,
+   "night_channel": null,
+   "needs_review": true
+  },
+  {
+   "document_id": "DW-C11",
+   "bank": "DOEL",
+   "action": "FREEZE",
+   "required_evidence": [
+    "TRACE"
+   ],
+   "effective": "2026-10-01",
+   "quote": "One request may freeze up to 50,000 Tk. For more, send separate requests.",
+   "max_per_request": 50000,
+   "approval_over": null,
+   "file_required_over": null,
+   "file_type": null,
+   "split_allowed": true,
+   "second_request_same_case": true,
+   "temporary_minutes": null,
+   "night_channel": null,
+   "needs_review": true,
+   "result": "PERMANENT (verify)"
+  },
+  {
+   "document_id": "DW-M02",
+   "bank": "DOEL",
+   "action": "RELEASE",
+   "required_evidence": [
+    "ACCOUNT_CHECK",
+    "STATEMENT"
+   ],
+   "effective": "2026-05-01",
+   "quote": "Account check এবং গ্রাহকের বক্তব্য লাগবে।",
+   "max_per_request": null,
+   "approval_over": null,
+   "file_required_over": null,
+   "file_type": null,
+   "split_allowed": null,
+   "second_request_same_case": null,
+   "temporary_minutes": null,
+   "night_channel": null,
+   "needs_review": true
+  },
+  {
+   "document_id": "NB-C14",
+   "bank": "NEON",
+   "action": "FREEZE",
+   "required_evidence": [
+    "TRACE",
+    "STATEMENT"
+   ],
+   "effective": "2026-12-01",
+   "quote": "A temporary freeze lasts 30 minutes. Asking again on the same case renews it.",
+   "max_per_request": null,
+   "approval_over": null,
+   "file_required_over": null,
+   "file_type": null,
+   "split_allowed": null,
+   "second_request_same_case": true,
+   "temporary_minutes": 30,
+   "night_channel": null,
+   "needs_review": true,
+   "use_when": "amount is above 25,000 and there is no police report yet",
+   "result": "TEMPORARY"
+  },
+  {
+   "document_id": "NB-C14",
+   "bank": "NEON",
+   "action": "CONFIRM",
+   "required_evidence": [
+    "TRACE",
+    "STATEMENT"
+   ],
+   "effective": "2026-12-01",
+   "quote": "Above 25,000 Tk, confirming needs the police report (GD copy).",
+   "max_per_request": null,
+   "approval_over": null,
+   "file_required_over": 25000,
+   "file_type": "POLICE_REPORT",
+   "split_allowed": null,
+   "second_request_same_case": null,
+   "temporary_minutes": null,
+   "night_channel": null,
+   "needs_review": true
+  },
+  {
+   "document_id": "NB-M03",
+   "bank": "NEON",
+   "action": "FREEZE",
+   "required_evidence": [
+    "TRACE"
+   ],
+   "effective": "2026-02-01",
+   "quote": "Above 25,000 Tk, the request also needs a police report (GD copy) as a file.",
+   "max_per_request": null,
+   "approval_over": null,
+   "file_required_over": 25000,
+   "file_type": "POLICE_REPORT",
+   "split_allowed": null,
+   "second_request_same_case": null,
+   "temporary_minutes": null,
+   "night_channel": null,
+   "needs_review": true,
+   "use_when": "amount is 25,000 or less, or we already hold the police report",
+   "result": "PERMANENT (verify)"
+  },
+  {
+   "document_id": "NB-M03",
+   "bank": "NEON",
+   "action": "RELEASE",
+   "required_evidence": [
+    "ACCOUNT_CHECK",
+    "STATEMENT"
+   ],
+   "effective": "2026-02-01",
+   "quote": "When the statement and the records disagree, the freeze stays.",
+   "max_per_request": null,
+   "approval_over": null,
+   "file_required_over": null,
+   "file_type": null,
+   "split_allowed": null,
+   "second_request_same_case": null,
+   "temporary_minutes": null,
+   "night_channel": null,
+   "needs_review": true
+  },
+  {
+   "document_id": "OH-M05",
+   "bank": "OHB",
+   "action": "FREEZE",
+   "required_evidence": [
+    "TRACE",
+    "ACCOUNT_CHECK"
+   ],
+   "effective": "2025-11-01",
+   "quote": "There is no upper limit. Freeze the reported amount and no more.",
+   "max_per_request": null,
+   "approval_over": null,
+   "file_required_over": null,
+   "file_type": null,
+   "split_allowed": true,
+   "second_request_same_case": true,
+   "temporary_minutes": null,
+   "night_channel": {
+    "from": "23:30",
+    "to": "06:00",
+    "value": "NIGHT",
+    "source": "OH-C07"
+   },
+   "needs_review": true,
+   "result": "PERMANENT (verify)"
+  },
+  {
+   "document_id": "OH-M05",
+   "bank": "OHB",
+   "action": "RELEASE",
+   "required_evidence": [
+    "ACCOUNT_CHECK",
+    "TRACE"
+   ],
+   "effective": "2025-11-01",
+   "quote": "If the sender has paid this customer regularly, that supports a release.",
+   "max_per_request": null,
+   "approval_over": null,
+   "file_required_over": null,
+   "file_type": null,
+   "split_allowed": null,
+   "second_request_same_case": null,
+   "temporary_minutes": null,
+   "night_channel": null,
+   "needs_review": true
+  },
+  {
+   "document_id": "SK-M01",
+   "bank": "SKY",
+   "action": "FREEZE",
+   "required_evidence": [
+    "TRACE",
+    "STATEMENT"
+   ],
+   "effective": "2026-06-01",
+   "quote": "Ask only for the reported money that reached the account.",
+   "max_per_request": null,
+   "approval_over": null,
+   "file_required_over": null,
+   "file_type": null,
+   "split_allowed": null,
+   "second_request_same_case": null,
+   "temporary_minutes": null,
+   "night_channel": null,
+   "needs_review": true,
+   "result": "PERMANENT (verify)"
+  },
+  {
+   "document_id": "SK-M01",
+   "bank": "SKY",
+   "action": "RELEASE",
+   "required_evidence": [
+    "ACCOUNT_CHECK",
+    "STATEMENT"
+   ],
+   "effective": "2026-06-01",
+   "quote": "Send an account check and the caller's statement of where the money came from.",
+   "max_per_request": null,
+   "approval_over": null,
+   "file_required_over": null,
+   "file_type": null,
+   "split_allowed": null,
+   "second_request_same_case": null,
+   "temporary_minutes": null,
+   "night_channel": null,
+   "needs_review": true
+  }
+ ],
+ "usual_activity": {
+  "BCB": {
+   "STUDENT": {
+    "monthly_in": 20000,
+    "largest_payment": 10000
+   },
+   "SALARY": {
+    "monthly_in": 70000,
+    "largest_payment": 50000
+   },
+   "PERSONAL": {
+    "monthly_in": 70000,
+    "largest_payment": 50000
+   }
+  },
+  "DOEL": {
+   "STUDENT": {
+    "monthly_in": 15000,
+    "largest_payment": 8000
+   },
+   "SALARY": {
+    "monthly_in": 60000,
+    "largest_payment": 45000
+   },
+   "PERSONAL": {
+    "monthly_in": 70000,
+    "largest_payment": 45000
+   },
+   "AGENT": {
+    "monthly_in": 65000,
+    "largest_payment": 9000
+   }
+  },
+  "NEON": {
+   "STUDENT": {
+    "monthly_in": 20000,
+    "largest_payment": 7500
+   },
+   "SALARY": {
+    "monthly_in": 80000,
+    "largest_payment": 45000
+   },
+   "PERSONAL": {
+    "monthly_in": 60000,
+    "largest_payment": 45000
+   }
+  },
+  "OHB": {
+   "STUDENT": {
+    "monthly_in": 15000,
+    "largest_payment": 7000
+   },
+   "SALARY": {
+    "monthly_in": 60000,
+    "largest_payment": 50000
+   },
+   "PERSONAL": {
+    "monthly_in": 60000,
+    "largest_payment": 45000
+   }
+  },
+  "SKY": {
+   "STUDENT": {
+    "monthly_in": 15000,
+    "largest_payment": 7000
+   },
+   "SALARY": {
+    "monthly_in": 60000,
+    "largest_payment": 50000
+   },
+   "PERSONAL": {
+    "monthly_in": 85000,
+    "largest_payment": 45000
+   }
+  }
+ },
+ "usual_activity_exceptions": [
+  {
+   "bank": "NEON",
+   "type": "STUDENT",
+   "monthly_in": 60000,
+   "until": "2027-01-31",
+   "only_if": "the money goes on to a university or college",
+   "source": "NB-C16"
+  }
+ ]
+}

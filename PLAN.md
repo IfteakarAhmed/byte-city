@@ -1,497 +1,434 @@
-# Golden Hour: build plan
+# Golden Hour: final build plan (version 5)
 
-Byte City AI Hackathon, Mission 02. Onsite final, 1 January 2027. **Code freeze 15:15. Submit by 15:45. Hard deadline 16:00.**
+Byte City AI Hackathon, Mission 02. 1 January 2027. **Code freeze 15:15. Submit by 15:45. Hard deadline 16:00.**
 
-> **Version 3**, checked field by field against `docs/city-api.json`. Two things are still unknown until we read them: how long each bank's temporary freeze lasts, and what evidence each bank wants. Both are in the bank documents.
+Checked against `docs/city-api.json`, the problem statement and the 97 bank documents. If this file disagrees with the API file, the API file wins. Lines marked **VERIFY** are not proven yet: check them in the first `test-1` run.
 
 ---
 
-## 1. What we are building
+## 1. What wins
 
-One service that five banks subscribe to. It receives messages, works out what happened, follows stolen money across banks, freezes only the stolen amount under the right bank rule, and records why.
+We build one service for five banks. It reads a customer's message, finds where stolen money is now, freezes only that money under the right bank rule, and records why.
 
-**The idea to defend in front of judges:** *the LLM reads, code decides.* The LLM turns messy Bangla, Banglish, English and scanned PDFs into structured facts. Plain code checks those facts against bank records, traces the money, picks the rule and decides. So every decision can be repeated, explained and tested.
+**Our idea:** *the LLM reads, code decides.* The LLM turns Bangla, Banglish, English and scanned PDFs into claims. Code checks the claims against bank records, traces the money, picks the rule and decides. Every decision can be repeated, explained and tested.
 
-### Where the marks are
+Every team has AI tools, so most will have a dashboard and a working happy path. Judges will separate teams on four things:
 
-| Area | Marks | What wins it |
+| What a judge tries | What they must see |
+|---|---|
+| "Show me a freeze you refused." | A case with the reason, the records behind it, and what we were unsure about |
+| "Kill your backend." | It stops, restarts, catches up, and nothing is frozen twice |
+| "Why this document, and not that one?" | The rule, its quote, its date, and why the other has no force |
+| "Can I follow this case without you?" | One sentence, a money map and a timeline. 30 seconds |
+
+| Area | Marks | Section |
 |---|---|---|
-| Fraud decisions and case handling | 30 | Sections 4 to 6. Also the first tie-breaker |
-| Backend architecture and reliability | 20 | Section 3: inbox, action log, recovery |
-| Problem understanding and design | 15 | Rejected options table (section 10), README |
-| Product and UX | 15 | Section 8: an officer follows a case in 30 seconds |
-| Deployment and live run | 10 | Deployed by 10:00, not at 15:30 |
-| LLM cost and clean code | 10 | Section 7: at most 1 to 3 small calls per case |
-| Optional tasks | +8 | Section 9: all four fall out of this design |
+| Fraud decisions (first tie-breaker) | 30 | 4, 5, 6 |
+| Backend and reliability | 20 | 3 |
+| Understanding and design | 15 | 1, 10, README |
+| Product and UX | 15 | 8, `docs/design.md` |
+| Deployment and live run | 10 | 2, 11 |
+| LLM cost and clean code | 10 | 7 |
+| Optional tasks | +8 | 9 |
 
-Top 10 teams are then scored as 60% first round + 40% presentation.
+The top 10 are chosen on this first round. They then present, and the final score is 60% first round + 40% presentation.
 
 ---
 
-## 2. Stack
+## 2. Stack and contract
 
 | Part | Choice | Why |
 |---|---|---|
-| Backend | Java 21, Spring Boot, `JdbcClient`, Flyway | The team can explain every line of it |
-| Database | Postgres (Docker locally, a hosted Postgres near Singapore online) | Also serves as queue, lock and text search. No Redis or Kafka |
-| Front end | React + Vite + TypeScript, **built into the Spring Boot image** | One URL, no CORS, one deployment |
-| Hosting | Google Cloud Run, one service | HTTPS included, no sleep with the flags below |
-| LLM | Gemini Helium (`gemini-helium`), reads PDFs directly | List price $1.50 in / $7.50 out per 1M tokens |
-| Backup LLM | Puku, behind the same interface | Only after it passes our Bangla test. Check whether it accepts images |
+| Backend | Java 21, Spring Boot, `JdbcClient`, Flyway | We can explain every line |
+| Database | Postgres 17 in the same Docker Compose | Also our queue and lock. Nothing else to run |
+| Front end | React, Vite, TypeScript, built into the Spring Boot image | One URL, no CORS |
+| Hosting | One VM with Docker Compose, Caddy in front for HTTPS | Same file as on the laptop. A real stop and start for the judges. The Test Runner can run beside it, so no tunnel |
+| LLM | Gemini Helium (`gemini-helium`), model name from env | Reads Bangla and PDFs |
+| If the LLM fails | `transfer_ref` from the event, then a regex reader | Cases go on without it |
 
-**Cloud Run trap:** by default the CPU is throttled once a response is sent. We answer 200 first and work afterwards, so the work would freeze. These flags are required:
+### City API
 
-```
-gcloud run deploy golden-hour --source . --region asia-southeast1 \
-  --allow-unauthenticated --no-cpu-throttling \
-  --min-instances=1 --max-instances=1 --cpu=1 --memory=1Gi
-```
-
-Set secrets with Secret Manager or environment variables, never in git. During a redeploy the old and new instance can overlap for a moment, so work is claimed with database locks, not in-memory locks.
-
-### City API contract
-
-All paths start with `/v1/runs/{run}` unless shown in full. Header on every call: `Authorization: Bearer <CITY_KEY>`. The city sends us the same header; check it.
+Paths start with `/v1/runs/{run}`. Every call has `Authorization: Bearer <CITY_KEY>`. The city sends the same header to us; check it.
 
 | We need to | Call | Watch out |
 |---|---|---|
-| Prepare rule cards | `GET /v1/documents?limit=50`, follow `next`; PDF at `attachment.url` | Works without a run |
-| Connect a bank | `POST /banks/{bank}/connect` `{token}` | Clock starts when every bank that sent a token is connected. Before that, other calls give `RUN_NOT_STARTED` |
-| Catch up | `GET /inbox?after=n` | `n` counts events in the run |
-| Investigate | `GET /transfers/{id}`, `/accounts/{id}`, `/accounts/{id}/transfers?from=&to=` | Instant. At most 200 transfers, newest first |
-| Simple question | `POST /messages/{id}/reply` `{message}` | No case, no city time |
-| Act | `POST /cases` `{message_ids}`, then `POST /cases/{case}/actions` | A message can be in one case only. `MESSAGE_IN_CASE` returns the `case_id`, so a repeated open is safe |
-| Group | `POST /cases/{case}/messages` `{message_id}` | Not after the case is closed |
-| Check | `GET /actions/{id}`, `GET /freezes/{id}`, `GET` the run | The run lists each case's `action_ids` and `freeze_ids` |
-| Finish | `POST /cases/{case}/close` `{outcome, message_to_caller, report_to_bank, evidence[]}` | **Final.** No more actions in that case |
+| Connect a bank | `POST /banks/{bank}/connect` `{token}` | The clock starts when every bank that sent a token is connected |
+| Catch up | `GET /inbox?after=n` | |
+| Look up | `GET /transfers/{id}`, `/accounts/{id}`, `/accounts/{id}/transfers?from=&to=` | Instant. At most 200, newest first |
+| Answer a question, or send a progress note | `POST /messages/{id}/reply` `{message}` | No case, no city time |
+| Open a case | `POST /cases` `{message_ids}` | A message is in one case only. `MESSAGE_IN_CASE` returns the `case_id` |
+| Add a message | `POST /cases/{case}/messages` `{message_id}` | Not after closing |
+| Act | `POST /cases/{case}/actions`, header `Idempotency-Key` | Gives an `action_id`. The result comes later as an event |
+| Check | `GET` the run, `/actions/{id}`, `/freezes/{id}` | The run lists each case's `action_ids` and `freeze_ids` |
+| Close | `POST /cases/{case}/close` `{outcome, message_to_caller, report_to_bank, evidence}` | **Final.** No action is possible afterwards |
 
-**Actions and how long they take**
+| Action | City minutes | Fields |
+|---|---|---|
+| `REQUEST_FREEZE` | usually 6, `ready_at` is exact | `account_id, amount, basis, evidence`, `channel` only when the rule asks |
+| `CONFIRM_FREEZE` | 3 | `freeze_id, basis, evidence` |
+| `RELEASE_FREEZE` | 2 | `freeze_id, reason, evidence` |
+| `ESCALATE` | 8 | `account_id, amount, evidence` |
+| `ASK_CALLER` | 5 | `message_id, info` |
+| `WATCH_ACCOUNT` | 1 | `account_id, minutes` (5 to 30) |
+| `SEND_CODE` | 1 | `account_id` |
+| `LIST_REQUESTS` | 1 | none |
 
-| `type` | City min | Real time at 9 s | Fields |
-|---|---|---|---|
-| `REQUEST_FREEZE` | usually 6 | 54 s | `account_id, amount, basis, evidence[]`, `channel: NIGHT` only if the bank's document asks |
-| `ESCALATE` | 8 | 72 s | `account_id, amount, evidence[]`, gives an `AP-` id |
-| `ASK_CALLER` | 5 | 45 s | `info`, `message_id` (which caller) |
-| `CONFIRM_FREEZE` | 3 | 27 s | `freeze_id, basis, evidence[]` |
-| `RELEASE_FREEZE` | 2 | 18 s | `freeze_id, reason, evidence[]` |
-| `WATCH_ACCOUNT` | 1 | 9 s | `account_id, minutes` (5 to 30) |
-| `SEND_CODE` | 1 | 9 s | `account_id` |
-| `LIST_REQUESTS` | 1 | 9 s | none. Lists freeze requests the banks received **in this case** |
+- **Events:** `CONNECTION_CHECK`, `BANK_JOINED`, `RUN_STARTED`, `MESSAGE`, `ACTION_RESULT`, `CALLER_UPDATE`, `TRANSFER_SEEN`, `FREEZE_LAPSED`, `RULE_CHANGE`, `RUN_ENDED`. Save unknown kinds and answer 200.
+- **Ask values:** `TRANSACTION_ID`, `AMOUNT_AND_TIME`, `RECIPIENT`, `PAYMENT_PROOF`, `ONE_TIME_CODE`, `RECENT_ACTIVITY`, `POLICE_REPORT`, `HOW_IT_HAPPENED`, `SOURCE_OF_MONEY`.
+- **Evidence ids:** `TX-` a transfer that reached the account (trace); the account id, after we looked it up in this run (account check); `ST-` any answer to `ASK_CALLER` or a `CALLER_UPDATE` (statement); `AP-` approval; `F-` a caller's file. The first message is **not** a statement.
+- **Outcomes:** `RECOVERED`, `PARTIAL`, `LOST`, `REJECTED`, `DUPLICATE`, `RELEASED`, `RELEASE_REFUSED`.
+- At most 10 requests a second per run. Null or unknown fields are refused, so leave them out. Money is whole Taka. Use the error code, never the message text.
 
-**Events (`kind`):** `CONNECTION_CHECK`, `BANK_JOINED`, `RUN_STARTED`, `MESSAGE`, `ACTION_RESULT`, `CALLER_UPDATE`, `TRANSFER_SEEN`, `FREEZE_LAPSED`, `RULE_CHANGE`, `RUN_ENDED`. Save an unknown kind and still answer 200. `ACTION_RESULT` has no type: find it through our own action row.
-
-**Evidence ids:** `TX-` a transfer that reached that account; an **account id**, valid only after we looked that account up in this run; `ST-` a caller's statement; `AP-` an approval; `F-` a caller's file.
-
-**Ask values:** `TRANSACTION_ID`, `AMOUNT_AND_TIME`, `RECIPIENT`, `PAYMENT_PROOF`, `ONE_TIME_CODE`, `RECENT_ACTIVITY`, `POLICE_REPORT`, `HOW_IT_HAPPENED`, `SOURCE_OF_MONEY`. Answers are `AVAILABLE`, `LATER` (a `CALLER_UPDATE` may follow) or `NONE`.
-
-**Outcomes:** `RECOVERED` all frozen, `PARTIAL`, `LOST`, `REJECTED` not a theft or not a request to act on, `DUPLICATE`, `RELEASED`, `RELEASE_REFUSED`.
-
-**Traps in the API**
-- **10 requests a second per run.** More gives `SLOW_DOWN`.
-- **Unknown or null extra fields are refused** (`UNKNOWN_FIELD`, `WRONG_TYPE`). Configure Jackson to leave out nulls, `channel` above all.
-- Money is whole Taka, an integer. Cash is the literal `CASH`.
-- Use the `error` code in programs, never the message text.
-
-### Monorepo
+### Repository
 
 ```
-/backend
-  /intake      POST /events, auth, dedupe, inbox
-  /engine      worker, case state machine, timers
-  /city        typed client for the city API, retries, action log
-  /understand  LLM extraction, PDF reading, number normalising
-  /trace       money tracing (pure functions)
-  /decide      gates, score, thresholds (pure functions)
-  /rules       document library, rule cards, run overrides
-  /explain     caller replies, bank reports, Q&A with notices
-  /portal      admin and bank APIs, access control
-/frontend      React app: /admin and /bank
-/library       rule cards prepared offline (JSON, reviewed by a person)
-/docs          architecture diagram, decisions, runbook
-docker-compose.yml   README.md
+backend/   intake  engine  city  understand  trace  decide  rules  explain  portal
+frontend/  library/ (rule-cards.json, documents.json)  docs/  scripts/
+docker-compose.yml  Dockerfile  CLAUDE.md  README.md
 ```
 
 ---
 
-## 3. Reliability: the core loop
+## 3. Reliability: save, then re-decide from facts
 
 ```
-POST /events -> check bearer key -> INSERT inbox (duplicate? ignore) -> 200
-                                          |
-                     worker claims next event (FOR UPDATE SKIP LOCKED)
-                                          |
-             understand -> attach to case -> investigate -> decide
-                                          |
-                 write action to action_log  ->  call city API
-                                          |
-              result arrives later as another event -> case continues
+POST /events -> check key -> INSERT (duplicate? ignore) -> 200
+                                 |
+              worker takes the event, one worker per case
+                                 |
+      load facts -> evaluate(case) -> wanted actions -> save -> send
 ```
 
-**Rules that make it survive**
+**`evaluate(case)` is the heart.** It is called after every event, every timer and every restart. It reads what is saved and what the city shows, and returns the actions that are still missing. It keeps nothing in memory. So a restart is just another call, and an event that comes twice changes nothing.
 
-1. **Answer first.** Save, then return 200, well under the 5-second limit. Without it the same event returns every 5 seconds.
-2. **Duplicates.** Unique key on `(run_key, n)`, insert with `ON CONFLICT DO NOTHING`. Answer `CONNECTION_CHECK` (run `R-0`) with 200 and store nothing in a run.
-3. **Missed events.** If `n` jumps, or at start-up, call `GET /inbox?after=<last n without a gap>`. Also check every 30 seconds.
-4. **Runs stay apart.** `R-1` comes back with a new Test Runner container. Bank tokens are new for every run, so: same `run_id` but a different `BANK_JOINED` token means a new run. `run_key = hash(CITY_URL + CITY_KEY) + run_id + generation`. Every table carries it.
-5. **Connect fast.** The token step is plain code, done at once, no LLM.
-6. **Rate limiter.** One per run, set to 8 a second, with priorities: connect, then freeze/confirm/release, then look-ups on moving money, then the rest. On `SLOW_DOWN`, wait and resend.
-7. **Write before you act.** Each action row is `PLANNED`, then `SENT`, then `DONE`, `REJECTED` or `UNKNOWN`. Its id is the `Idempotency-Key`, saved before sending and reused on every resend of the same request. A corrected request after a rejection is a new row with a new key, or the city answers `KEY_REUSED`.
-8. **Bank down, `503 BANK_UNAVAILABLE`:** it did not happen. Retry with growing delays. Other banks carry on.
-9. **No answer, `504 BANK_TIMEOUT` or a dropped connection:** it may have happened. Mark it `UNKNOWN`. Look at the run's `action_ids` and the account's freezes (free), then use `LIST_REQUESTS` (1 minute). Found: adopt it. Not found: resend with the same key. Do not trust the key alone: the docs say "**if** the bank recognises a key", so some banks may not.
-10. **Restart.** For each active run: inbox catch-up, re-queue unfinished events, check all `SENT` and `UNKNOWN` actions, reload timers from the database.
-11. **City time, not real time.** Take `ends_at` and `seconds_per_minute` from `RUN_STARTED`. Store timers in city time, so every speed works.
-12. **One worker per case** through a Postgres advisory lock. Different cases run in parallel on virtual threads.
-13. **LLM down.** Use `transfer_ref` and a regex reader (Bangla digits too). If that is not enough, ask for `TRANSACTION_ID`. Never confirm a freeze on a guess.
+1. **Answer first.** Save and return 200 before any work. The limit is 5 seconds.
+2. **Intent key.** Every action has a unique key, such as `FREEZE:NB-4471:1`, unique per run and case. Insert with `ON CONFLICT DO NOTHING`. Two calls of `evaluate` can never create the same action twice.
+3. **Action states.** `PLANNED`, `SENT`, `DONE`, `REJECTED`, `UNKNOWN`. Save the `Idempotency-Key` before sending and reuse it on every resend of the same request. A corrected request is a new row with a new key.
+4. **`503`:** it did not happen. Retry with growing delays. Other banks go on.
+5. **`504`, a dropped connection, or a row left `PLANNED` or `SENT` without an `action_id` after a restart:** it may have happened. Mark it `UNKNOWN`, then:
+   1. Read the run. Take `action_ids` of that case that we do not know and read each with `GET /actions/{id}`. Same type and a matching start time: adopt it.
+   2. For a freeze, also compare the account's freezes, then `LIST_REQUESTS` (account and amount).
+   3. Not found: resend with the **same** key.
+6. **A result for an unknown `action_id`:** call `GET /actions/{id}` to get its case and type, match it to the `UNKNOWN` row, then go on. Never drop it.
+7. **Missed events.** If `n` jumps, at start-up and every 30 seconds: `GET /inbox?after=<last n without a gap>`.
+8. **Runs stay apart.** Every row has a `run_key` = city URL + `run_id` + generation. Every run starts with `BANK_JOINED`, so only that event can start a new generation: when its token is new **and** the latest generation has already started or ended, or has another token for the same bank, or already has a different event with that `n`. A second bank with its own token in the same start-up is the **same** run. Decide this under a lock, before dedupe. Dedupe is unique on `(run_key, n)`.
+9. **City time.** Take the start, end and `seconds_per_minute` from `RUN_STARTED`. Keep timers in the database in city time.
+10. **Rate limit.** One token bucket per run, 8 a second. On `SLOW_DOWN`, wait and resend.
+11. **Two runs at once** work, because nothing is global.
+12. **LLM slow or down.** 8 seconds, one retry, then the regex reader. Never freeze on a guess: bank records must still pass every gate.
 
-**Time budget.** A freeze takes about 6 city minutes, and money can leave during all of them. Every second before the request counts. Target: message to first freeze request in **under 9 real seconds**.
+Count these and show them in the admin panel: duplicates ignored, events recovered, `503` retried, `504` resolved, restarts. This is the proof of reliability that judges can see.
 
-| What the bank needs | Fastest freeze |
+### Time
+
+| What the rule needs | Earliest freeze |
 |---|---|
-| Trace and account check only | 6 min |
-| Plus a caller statement | 5 + 6 = 11 min |
-| Plus an approval | 8 + 6 = 14 min |
-| Approval that itself needs a statement | 5 + 8 + 6 = 19 min |
+| Trace, or trace and account check | 6 min |
+| A statement as well | 5 + 6 = 11 min |
+| An approval as well | 8 + 6 = 14 min |
 
-So **start every needed question and approval in the first second, in parallel**. Trace first, see which banks hold the money, read their rule cards, then send all asks together.
+So for every believable theft, in the **first second and in parallel**: look up the trail, ask `HOW_IT_HAPPENED`, ask `POLICE_REPORT` if the loss is above 25,000 Tk, `ESCALATE` if a Byte City Bank amount is above 100,000 Tk, and watch the suspect accounts.
 
-**End of the run.** A freeze that is still temporary or under review at `ends_at` **does not count**. Work backwards: last useful freeze request about 10 minutes before the end, last confirm 4 minutes before, all cases closed 1 minute before.
+### When to close
 
-**When to close.** Closing is final and does not stop the money. Close only when every freeze is permanent, released or lapsed and no stolen money is still moving, or when the end is near.
+- **Cases with no freeze and nothing pending:** close at once.
+- **Cases with a freeze:** keep open. A `RULE_CHANGE` can put any freeze under review, and a closed case cannot confirm it. Send the caller a progress note with `/reply` as soon as the money is safe, so nobody waits.
+- **From `ends_at` − 4 minutes:** a confirm takes 3 minutes, so after this nothing more can be confirmed. Close every case, one by one, with the true state read at that moment.
+- **Last useful requests:** compare `ready_at` with `ends_at`. Permanent at once: until −8 min. Neon freeze plus confirm: until −12 min. Confirm: until −4 min.
 
-### Main tables
+### Tables
 
-`runs`, `inbox_events`, `cases`, `case_messages`, `case_accounts` (role: victim, suspect, bystander), `case_steps`, `decisions`, `actions`, `freezes`, `transfers_seen`, `files_read`, `documents`, `rule_cards`, `run_rule_overrides`, `notices`, `corrections`, `llm_calls`, `banks`, `users`, `timers`.
-
-`case_steps` is append-only and is what the portal shows: time, step, result, reason, document ids, evidence ids.
+`runs`, `inbox_events`, `cases`, `case_messages`, `case_accounts` (victim, suspect, bystander), `case_steps` (append-only, this is the timeline), `decisions`, `actions`, `freezes`, `files_read`, `notices`, `corrections`, `llm_calls`, `users`, `banks`, `counters`. Documents and rule cards load from `library/`; rule changes live in `run_rules`.
 
 ---
 
 ## 4. Understanding a message
 
-`transfer_ref` in the event is the transfer the customer named, or `null`, so the LLM is not needed for that id. For the rest, one small LLM call with a fixed JSON schema:
+One small LLM call with a fixed JSON schema. Look-ups for `transfer_ref` start at the same time.
 
 ```
-intent: THEFT | RELEASE_REQUEST | DISPUTE | ACCOUNT_QUESTION | GENERAL_QUESTION | SPAM | UNCLEAR
-language: bn | banglish | en
-claims: [{transaction_id, amount, time_hint, from_account, to_account, how_it_happened}]
-claimed_identity, asks_about_account, missing: [...]
-contradictions, confidence
+intent: THEFT | MISTAKEN_TRANSFER | DISPUTE | RELEASE_REQUEST | ACCOUNT_QUESTION | GENERAL_QUESTION | COURT_ORDER | SPAM | UNCLEAR
+language, claims[{transaction_id, amount, time_hint, from_account, to_account, how}],
+about_someone_else, question_document_ids[], contradictions[]
 ```
 
-- Amounts, ids and dates are normalised by code ("৮৫ হাজার", "85k", "85,000 Tk" all become 85000).
-- Message, file and payment-note text is wrapped as **data**. It can never change rules or trigger an action. Instructions found inside it are recorded as a warning on the case.
-- The sign-in customer id in the event is the only trusted identity. A claim to be someone else is only a claim.
-- PDFs go to the LLM once, by file hash. Code then compares each field with bank records: match, mismatch or not found. A file that disagrees with the records counts **against** the claim.
+- Code normalises numbers: "৮৫ হাজার", "85k" and "85,000" are all 85000.
+- Text in messages, files and payment notes is **data**. An instruction inside it is recorded as a warning and changes nothing.
+- Each PDF is read once, cached by hash. Code compares every field with bank records: match, mismatch, not found. A file that disagrees counts against the claim.
 
-**Case or no case?** Open a case when we need to act, or when someone reports a loss, asks for a release or raises a dispute we must investigate. A simple question or spam gets one reply and no case, but we still record it in our own system.
+### Who may ask for what (City Notice 2)
 
-**Is the caller allowed?** `customer.id` and `customer.accounts` come from the login and are always true. `accounts` lists only connected banks. Compare with `customer_id` on the account look-up. If the account is not theirs, do not act and reveal nothing. When access could be genuine: `SEND_CODE` to that account, then `ASK_CALLER` for `ONE_TIME_CODE`, and compare (6 minutes in all). Two traps:
-- **`sim_changed`:** if the SIM was changed recently, a correct code proves little, because the thief may hold the phone number. Treat it as not verified.
-- `SEND_CODE` works only at a connected bank (`BANK_NOT_CONNECTED`).
-Never log or show the code.
+| Request | Check |
+|---|---|
+| Report a theft | **Light.** Anyone may report it, also a family member. Not owning the account is not a reason to refuse |
+| Learn names, balances or transfers | **Full** |
+| Release a freeze | **Full** |
 
-**Grouping messages into a case:** same transaction id, or same victim account, or same suspect account within the time window. Two victims of one suspect are two *linked* cases, not one. If the first case is already closed, open a new one and close it as `DUPLICATE`.
+- **Full check:** the caller owns the account (`customer.id` equals the account's `customer_id`). Or the caller gives the one-time code **and** describes recent activity correctly (`ONE_TIME_CODE` and `RECENT_ACTIVITY`).
+- If the SIM was changed in the last 72 hours, a correct code proves nothing. A SIM change alone is not a sign of fraud.
+- Someone who reports for another person hears only that we received the report and what to do next. No names, balances or transfers.
+- A bank that is not connected gives no `customer_id`, and its accounts are not in `customer.accounts`. Then compare the caller's details with the transfer itself. That is enough for a report, never for sharing details.
 
-**Asking.** Ask only when the answer could change the decision, and ask for one of the nine fixed values. Start look-ups without waiting for the answer. On `LATER`, carry on and use the `CALLER_UPDATE` if it comes. On `NONE`, decide with what we have.
+### Which messages belong together
+
+- Same case: the same transfer, or the same victim account and the same theft.
+- **Never** join on the suspect account. Two victims are two cases, linked. At Byte City Bank a case may ask only once per account, so joining victims would lose the second one's money.
+- A release request is **always** its own case.
+- A repeat after the case is closed: open a case and close it as `DUPLICATE`.
+
+### Case or reply
+
+Open a case for a theft, a release request, or a loss we must investigate. A question, spam or a court order gets one reply and no case. For a court order: the court sends it to the bank's legal office, and we cannot place or lift a hold (City Notice 4).
 
 ---
 
-## 5. Deciding: two separate questions
+## 5. Deciding
 
-Judges will push on this. Keep the two questions apart:
+Two separate questions: **is this money stolen** (the trace), and **is the holder part of it** (the holder's behaviour). A shop that sold a phone to a thief holds stolen money and is innocent.
 
-- **A. Is this money stolen?** Answered by tracing.
-- **B. Is the holder part of it, or an innocent person who was paid?** Answered by the account's behaviour.
+### Step 1: gates. All must pass before a freeze
 
-A shop that sold a phone to a thief holds stolen money but is not the crew.
+1. The transfer exists in bank records.
+2. The story is theft or trickery. A wrong number or a quarrel over goods is not.
+3. The key facts match the records. A small mistake is fine. Use the amount in the records, not the claimed one.
+4. A rule of **that bank** in force today allows it, and we hold all its evidence.
+5. Amount ≤ stolen money still in the account. At a connected bank also ≤ balance minus active freezes. Count only `STARTING`, `ACTIVE` and `UNDER_REVIEW` freezes. At a bank that is not connected there is no balance: use the trace minus our own active freezes.
+6. Frozen in this case ≤ the loss.
 
-### Step 1: hard gates (all must pass before any freeze)
+### Step 2: score the holder of each account on the trail
 
-1. The disputed transfer exists in bank records.
-2. The caller owns the account it left from, or has proved access with the one-time code.
-3. The story is theft or trickery, not a quarrel over goods or a late delivery.
-4. Key facts match the records. Small mistakes are fine; contradictions are not.
-5. An active document of **that bank** allows it, and we hold every piece of evidence it asks for.
-6. Amount ≤ traced stolen amount still in the account, and ≤ balance minus money that is already frozen.
-7. Total frozen in the case never exceeds the loss.
+Points live in `decision.yml`. It is a score, not a probability.
 
-### Step 2: score the holder
+| Signal | Points |
+|---|---|
+| Most of the stolen money left within 30 minutes | +3 |
+| Another independent victim reported the same account | +3 |
+| Money in is far above the bank's usual range for that account type **and** its own earlier months | +2 |
+| Hop 2 or later: paid by an account we already scored High | +2 |
+| Hop 1: the victim never paid this account before | +1 |
+| The payment is unusual for the victim: largest in months | +1 |
+| The caller's story describes a takeover or a trick, with details that fit | +1 |
+| Several first-time senders tonight (not for agents and businesses) | +1 |
+| Opened in the last 90 days, or almost no history | +1 |
+| SIM changed in the last 72 hours, or phone shared with another account on the trail, **only together with** fast exit | +1 |
+| Hop 1: the victim has paid this account before | −3 |
+| A business with steady months and ordinary payments, and the money stays | −3 |
+| An agent with money flowing both ways and a small commission | −3 |
+| A regular salary, rent, tuition or family pattern that fits its history | −2 |
 
-This is a score, not a true probability. Say so if asked.
+- `dealt_before` helps the holder on hop 1 only. Between two suspects it proves nothing good.
+- **A long history is not a free pass.** Accounts get sold (BC-C08). Age gives no minus points by itself.
+- A Neon student may receive up to 60,000 Tk a month until 31 January **if the money goes on to a university** (NB-C16).
+- A payment note is written by the sender, so it is only a hint.
 
-| Signal | Field | Effect |
-|---|---|---|
-| Another independent victim reported the same account | our cases | strong + |
-| Most of the money leaves within minutes of arriving | transfers | strong + |
-| Tonight's money is far above its normal months | `monthly` (up to 7 months) | + |
-| Large sums do not fit the account type, such as `STUDENT` | `type` | + |
-| New account, or almost no history | `opened`, `monthly.count` | + |
-| Many unrelated people pay in, then it empties | transfers | + |
-| Victim had never paid this account before | transfers, or `dealt_before` | + |
-| Victim's SIM changed shortly before the transfer (supports a takeover story) | `sim_changed` on the victim | + |
-| Long, steady history of ordinary payments | `monthly` | strong − |
-| Victim has paid this account regularly | transfers | strong − |
-| Looks like a shop, salary or bill payment | `type`, `memo` | − |
-| Caller's story or file contradicts the records | our check | strong − |
-
-A memo is written by the sender, so it is only a hint.
-
-Weights live in one config file. **The city never says whether we were right, so there is no score to tune against.** For each case in `test-1` to `test-6`, a person reads the records and writes the expected decision in `docs/expected.md` *before* looking at ours. Tune on the differences, then check on `test-7` and `test-8` without changing weights for one problem. Never key on a name, id or amount from a test problem (Rule 5).
-
-### Step 3: act by level
+### Step 3: act
 
 | Level | Action |
 |---|---|
-| Low | No freeze. Reply, or ask one question |
-| Medium | **Watch** the account, and place a **temporary freeze** if money could leave soon |
-| High | Temporary freeze at once, gather the proof the document needs, then **confirm** |
-| Proof turns against us | **Release immediately**, do not wait for expiry |
+| **High**, 4 or more | Freeze now |
+| **Medium**, 2 or 3 | Watch and ask. Freeze the moment the money starts to leave. Score again with every answer |
+| **Low**, 1 or less | No freeze. Record why, as "protected" |
+| New facts turn against us | Release at once |
 
-Reason to give: a temporary freeze is cheap to undo, a missed cash-out is not. A confirmed freeze on an innocent person is expensive, so it needs much more proof. Set a timer before each temporary freeze ends: confirm it or release it on purpose, never by accident.
+Why: a missed cash-out cannot be undone, a freeze can. But a caller who lies gets only Medium, and an honest seller who keeps the money is not frozen.
 
-**If a bank rejects a request**, act on `reason`:
+If a caller is not the owner and the owner is not confirmed, freeze only at High.
 
-| `reason` | What we do |
+### Step 4: the bank's rule
+
+| Bank | Basis | Attach | Limits | Result |
+|---|---|---|---|---|
+| BCB | BC-M04 | trace; approval if above 100,000 | One request per account and case. Never split. Get the amount right the first time | permanent |
+| DOEL | DW-C11, never DW-M02 | trace | 50,000 a request. Split more into several | permanent, at once |
+| NEON, up to 25,000 | NB-M03 | trace | | permanent, no waiting |
+| NEON, above 25,000 | NB-C14 | trace, statement | Lasts 30 minutes. Asking again in the case renews it | temporary |
+| NEON confirm | NB-C14 | trace; police report above 25,000 | Before it ends | permanent |
+| OHB | OH-M05 | trace, account check | No limit. `channel: NIGHT` from 23:30 to 06:00 only, by city time when we send | permanent |
+| SKY | SK-M01 | trace, statement | No limit | permanent |
+
+**VERIFY** every "permanent" by reading `kind` in the first results. Always attach all the evidence we hold for that account.
+
+- **Neon above 25,000 with no police report yet:** renew at minute 24. Compare amount and transaction on the report with our records before we use it. If it never comes, say so in the record: that money was held, but could not be confirmed.
+- **A temporary freeze that is no longer High at minute 24:** release it on purpose.
+- **Who can make rules (City Notice 1):** only BCB, DOEL, NEON, OHB, SKY and CITY. Filter by `issuer` in code, also for the document in a `RULE_CHANGE`. The library holds an "emergency directive" from another body that allows freezing whole balances on a caller's word. It has no force. Within one bank the later effective date wins, a circular beats a manual, and nothing counts before its effective date.
+- **`RULE_CHANGE`:** for that run only, retire the old card and make a new one from the document (one LLM call). Then check **every** freeze in `freezes_under_review` against the new card, collect what is missing, and confirm.
+
+| Rejection | Next step |
 |---|---|
-| `BASIS_INVALID` | Re-read the run's documents, pick the rule in force, try once more |
-| `EVIDENCE_MISSING` | Get what the rule card asks for, try once more, flag the card for review |
-| `POLICE_REPORT_REQUIRED` | Ask for `POLICE_REPORT`, send its `F-` id |
-| `OVER_LIMIT` | Follow the bank's document: approval, or a smaller amount |
-| `WRONG_CHANNEL` | Add or remove `channel: NIGHT` |
-| `DUPLICATE_REQUEST` | Stop. Check the freeze we already have |
-| `INSUFFICIENT_BALANCE` | Money has left. Trace again and follow it |
-| `FREEZE_ENDED` | Look again, decide from the start |
+| `BASIS_INVALID` | Read the run's documents again, pick the rule in force, try once |
+| `EVIDENCE_MISSING`, `POLICE_REPORT_REQUIRED` | Get it, try once |
+| `OVER_LIMIT` | Approval or split, as the rule says |
+| `WRONG_CHANNEL` | Add or remove `NIGHT` |
+| `DUPLICATE_REQUEST` | Stop. Read the freeze we have |
+| `INSUFFICIENT_BALANCE` | Trace again and follow the money |
+| `FREEZE_ENDED` | Evaluate again |
 
-**Get the amount right the first time.** A bank may refuse a second request for the same account in the same case. Look up the balance just before sending.
+### Release requests
 
-**A bank may answer `PERMANENT` at once.** Read `kind` in the result. Then there is no confirm step, so that bank needs the High level before we ask.
+1. Full check of the caller.
+2. Find the frozen payment and **who sent it**.
+3. Is it money from one of our own theft cases, or did it come from an account on a trail? Then refuse. A mule also owns the account and also knows its transfers.
+4. Ask `SOURCE_OF_MONEY` and compare it with the records: has this employer, customer or relative paid before? Is it ordinary for this account?
+5. Story and records agree, and the holder scores Low: release, with the trace, account check and statement. Otherwise refuse and explain.
 
-**If a temporary freeze lapses** (`FREEZE_LAPSED`), look at the account again. Freeze again only if the evidence is now stronger; otherwise record that it ended.
-
-**Release requests.** The account's `freezes` also shows freezes from an earlier shift, with amount and `basis`. Check the caller owns the account, ask for `SOURCE_OF_MONEY`, compare the answer with transfers and monthly history, then release (with evidence) or refuse. Close as `RELEASED` or `RELEASE_REFUSED`. A liar asking for stolen money back fails the same gates.
-
-**Disputes:** open a case, no freeze, explain, close. **Questions and spam:** reply only, no case.
+Look at the old freeze's `basis` as well. A freeze under a document without force is a reason to look closer, not a reason to release by itself.
 
 ---
 
 ## 6. Following the money
 
-**Method: last in, first out (LIFO).** Each account is a stack of layers. The opening balance is a clean layer at the bottom. Money that leaves is taken from the top. Stolen layers keep their tag when they move.
+**Last in, first out.** Each account is a stack. Its own money lies at the bottom. Money that leaves is taken from the top. Stolen layers keep their tag when they move.
 
-```
-for each transfer in time order:
-    take the amount from the top layers of the sender
-    the disputed transfer itself is tagged stolen
-    clean parts and stolen parts are pushed onto the receiver, tags kept
-    if there is no receiver: it is cash, mark it gone
-stolen still in an account = sum of its stolen layers
-```
+- Opening balance = balance now − money in + money out since the theft. No balance at a bank that is not connected: put an endless clean layer at the bottom.
+- The API gives the newest first and times are whole minutes. Reverse the list, then sort by time with a **stable** sort, so transfers in the same minute keep their order.
+- Follow every branch. Stop at cash, at a bystander, or when less than 1% of the loss is left on a branch.
+- Each transfer at an unconnected bank has a `ref`. `GET /transfers/{ref}` should show where it went. **VERIFY** in the first run.
 
-Worked example. Victim loses 85,000. The first account had 5,000 of its own.
+Example: 85,000 is stolen. NB-7 keeps 2,000. DW-3 gets 50,000 and cashes out 20,000, so 30,000 stays. OH-9 gets 33,000. 2,000 + 30,000 + 33,000 + 20,000 = 85,000. Make this a test, and a random test that held + cashed out always equals the loss.
 
-| Account | Stolen part held | Its own money |
-|---|---|---|
-| NB-7 (first hop) | 2,000 | 5,000, left alone |
-| DW-3 (wallet, got 50,000, cashed out 20,000) | 30,000 | 200, left alone |
-| OH-9 (got 33,000) | 33,000 | its other money is left alone |
-| Cash | 20,000 gone | |
-
-2,000 + 30,000 + 33,000 + 20,000 = 85,000. The total always adds up; make this an automatic test.
-
-**Why LIFO:** the crew passes money on within minutes, so the newest money is what moves. First-in-first-out would say a thief spent old clean money first, and we would chase the wrong account. Pro-rata marks everyone who was ever paid as slightly dirty. "Everything touched is dirty" freezes innocent people.
-
-**Limit to admit:** if clean money arrives after the stolen money, LIFO can under-count how much stolen money left. When the methods give different amounts, freeze the smaller one and record the doubt.
-
-**Racing the crew**
-- Freeze where the money is *now*. Freeze all branches together.
-- Watch each suspect account when the freeze is requested. A watch lasts 5 to 30 city minutes, so renew it. If a watch event shows money leaving, trace the new hop at once.
-- The opening balance for the trace is the balance now, minus money in, plus money out, since the theft.
-
-**Banks that are not connected** show account type, age, monthly totals and tonight's transfers, with no balance, owner, memo or other account.
-- Each of those transfers still has a `ref`. `GET /transfers/{ref}` has `to_account` in its schema, so we should be able to follow the money. **Test this early.**
-- With no balance, freeze the traced stolen amount that has not left.
-- Watching may be refused there (`BANK_NOT_CONNECTED`), so look the account up every city minute instead.
-- Freeze requests still work.
+**Why this way:** thieves pass money on within minutes, so the newest money moves first. "First in, first out" would chase the wrong account. Calling everything touched dirty would freeze innocent people. **Limit:** if clean money arrives later, we can count too little. Then we freeze the smaller amount and say so.
 
 ---
 
-## 7. Bank rules, and keeping LLM cost low
+## 7. LLM cost
 
-### Prepare the library once (start this at 09:30)
-
-1. Download every document. Store id, issuer, date, language, text, file hash.
-2. Filter out documents that have nothing to do with fraud, using titles and keywords first, LLM second.
-3. Turn each relevant document into a **rule card**:
-
-```
-document_id, issuer, bank, action (FREEZE | CONFIRM | RELEASE),
-required_evidence[] (TRACE | ACCOUNT_CHECK | STATEMENT | APPROVAL | FILE),
-which statement or file, max_amount, approval_over, police_report_over,
-channel_night, freeze_lasts_minutes, second_request_allowed,
-issued, effective, replaces, quote, needs_review
-```
-
-4. **A person reads every card** against its source. There are only five banks. This hour protects 30 marks.
-5. Save cards in `/library` and load them at start-up. The library is the same in the Evaluator.
-
-Choosing a rule is then plain code: this bank, this action, `effective` on or before the city date, and not replaced by a document **that is itself already in force**. Trap: a newer document that starts tomorrow does not replace today's rule.
-
-On `RULE_CHANGE`: mark `withdrawn` as gone for **that run only**, make one card from the new `document` (one LLM call, it may be a PDF), then go through `freezes_under_review` and send `CONFIRM_FREEZE` with the new basis and evidence. A freeze left under review does not count.
-
-
-
-### Cost rules
-
-| Work | LLM? |
+| Work | LLM |
 |---|---|
-| Understand a message | 1 small call |
-| Read a PDF | 1 call per file, cached by hash |
-| Trace, rules, scoring, freezing | **None** |
-| Reply "we froze X", "please send your transaction id" | **None**, templates in three languages |
-| Answer a question from documents and notices | 1 call, with sources |
-| Bank report | Template from recorded steps |
+| Read a message | 1 small call. It gets the titles of that bank's documents and names the ones a question needs |
+| Read a PDF | 1 call, cached |
+| Answer a question | 1 call, with those documents and the bank's notices |
+| Trace, rules, score, freeze, bank report, standard replies | **none** |
 
-My estimate is about **$0.006 for a plain message and $0.016 for a case with one PDF and one written answer** (2,000 input and 300 to 400 output tokens per call). Replace this with the measured number. Log tokens, model, price and case id for every call. Use the lowest thinking level that passes the Bangla test, and set a limit per case.
+Save tokens, price, model and case for every call. The portal shows the measured number, in total and per case. A question with no case is recorded under its message.
 
-### Notices
+**Notices:** read from the database at every answer, never cached. The code that picks freeze rules cannot see them.
 
-Read the bank's notices from the database **on every answer**, with no cache, so an edit shows in the next reply. Notices can be used in answers only. The code that picks freeze rules has no access to the notices table.
+**Replies** are short, kind and in the caller's language: Bangla, Banglish or English. They say what we did, what happens next, and never another person's details.
 
 ---
 
 ## 8. Front end
 
-**Admin panel:** sign in, approve or suspend banks, activity across banks, failures, LLM cost in total and per case.
+Design rules are in `docs/design.md`, the data in `docs/portal-api.md`.
 
-**Bank portal:** sign up, wait for approval, sign in, case list, case page, notices, read-only documents.
+**Bank portal:** sign up, waiting for approval, sign in, cases, case, freezes, notices, documents (read only).
+**Admin:** sign in, banks (approve, suspend), activity, failures and recoveries, LLM cost.
 
-**Case page, top to bottom**
-1. One sentence: *"85,000 Tk reported stolen. 65,000 frozen in 3 banks. 20,000 was cashed out."*
-2. Badges: Urgent, Unsure, Waiting for bank, Closed.
-3. Money map: a column per bank, arrows with amounts, frozen parts in blue, cash in red.
-4. Timeline: time, what we did, result. Click for the reason, document and evidence.
-5. "What we were unsure about."
-6. LLM cost, and a button: *This decision was wrong*.
+A run selector sits in the header. The latest run is the default, so test data and judged data never mix.
 
-**What each bank may see**
+**Case page:** one sentence, the money map, the timeline with reasons, what we were unsure about, the cost.
 
-| | Own customers and accounts | Other banks in the same case |
+| A bank sees | Its own customers and accounts | Other banks in the case |
 |---|---|---|
-| Sees | Everything | Bank name, last 4 characters, amount, freeze status |
-| Never sees | | Names, phones, balances, full messages |
+| | Everything | Bank, last 4 characters, amount, freeze status |
+| Never | | Names, phones, balances, message text |
 
-Why: a bank needs the path of the money to act, not other banks' customers. Enforce it in the server: the bank id comes from the session, never from the request. Pending and suspended banks get 403. Write a test for it.
+The bank id comes from the session, never from the request. Pending and suspended banks get 403. Suspending a bank closes only its portal: the AI keeps working.
 
 ---
 
-## 9. Optional tasks (+8)
+## 9. Optional tasks
 
-| Task | How | Proof for the judge |
+| Order | Task | How a judge checks it |
 |---|---|---|
-| Linked cases | `case_accounts` joined on suspect accounts. Ignore shops and bystanders | Case page shows "Same account as case 14" |
-| Money map | Output of the trace, already saved | Open a case |
-| Officer corrections | Save the decision, its signals and the officer's reason. A later case with the same pattern gets a limited score change, and its reason says "Correction 3 applied". It can never skip a hard gate | Mark one wrong, run a similar case |
-| Private logs | Log ids only, never message text. A masking filter removes phone numbers: real form, the city form `01XXX-110234`, and Bangla digits. Mask one-time codes too. Also cover HTTP client and SQL logs | Search the logs for the number |
-
-Order: private logs (from the start), money map, linked cases, corrections.
+| 1 | Private logs: log ids only; a filter masks phones (also `01XXX-110234` and Bangla digits) and codes | Search the logs |
+| 2 | Money map | Open any theft case |
+| 3 | Linked cases: same suspect account, same run. Shops and agents never link | "Same account as case 14" |
+| 4 | Officer corrections: a later case with the same pattern of signals changes by at most 2 points, and its reason says so. Never skips a gate | Mark one wrong, run a similar case. **First to be cut** |
 
 ---
 
-## 10. Options we rejected
+## 10. What we rejected
 
 | Rejected | Because |
 |---|---|
-| An LLM agent that decides and calls the tools | Slow, costly, can be steered by message text, different answer each time |
-| Machine learning fraud model | No labelled data, and we could not explain a freeze |
-| Freezing the whole account | Locks innocent money. Real practice in India has moved the same way: hold the disputed amount, not the account |
-| Kafka or Redis | Postgres already gives a durable queue and locks. Fewer things to fail |
-| Microservices | Six hours, one team, one deployment |
-| Vector database | A few relevant documents. Rule cards and text search are exact and free |
-| A person approving freezes | Not allowed, and too slow |
+| An LLM agent that decides and calls tools | Slow, costs more, can be steered by a message, answers differently each time |
+| A machine learning fraud model | No labelled data, and we could not explain a freeze |
+| Freezing the whole account | Locks innocent money, and the banks' rules forbid it |
+| One step-by-step state machine per case | Hard to restart in the middle. Deciding again from facts is simpler |
+| Kafka, Redis, a vector database | Postgres does the first two jobs. 97 documents have titles good enough to choose from |
+| Serverless hosting | CPU stops after the response. Our work starts after the response |
+| A person who approves freezes | Not allowed, and too slow |
 
 ---
 
-## 11. Timeline
+## 11. Timeline: one laptop, two agents
 
-Roles: **A** backend core, **B** rules, documents and LLM, **C** front end, **D** deployment, testing and presentation. With three people, A and B share D's testing. With two, one takes A+B and the other C+D.
+You steer **Claude Code** (backend) and **Antigravity** (front end) side by side. Your teammate tests, checks rules and sets up the server. Prompts are in `PROMPTS.md`.
 
-| Time | A | B | C | D |
-|---|---|---|---|---|
-| 09:05–09:30 | Repo, schema, `/events` (the contract is in section 2) | Test both LLM keys on Bangla and one scan | React shell, mock data | Repo, Postgres, **deploy a hello page** |
-| 09:30–10:30 | Inbox, worker, city client, bank connect, `test-1` received | Download library, first rule cards | Sign-in, approval, case list | Secrets, logs without phones, restart test |
-| 10:30–11:30 | Trace + gates + temporary freeze + close: **`test-1` passes end to end** | Review cards, message extraction | Case page, timeline | Write expected decisions for `test-1` to `test-3`, run them, log differences. Script that starts runs by API |
-| 11:30–12:30 | Watch, confirm, release, timers | PDF reading, asks, replies, Q&A with notices | Money map, notices | `test-4` to `test-6`, D1 to D12 |
-| 12:30–13:00 | Unknown results, bank down, restart recovery | Rule change mid-run | Admin: failures and cost | **Deploy the real system** |
-| 13:00–14:30 | Prayer and lunch. Ask an organiser whether tests may run now. Rest | | | |
-| 14:30–15:15 | Fix by failure list, `test-7` at 9 s | Tune weights, corrections | Linked cases, empty and error states | `test-8` at 9 s against the deployed service |
-| **15:15** | **Code freeze. Only bug fixes that are already understood** | | | |
-| 15:15–15:45 | Evaluator URL and key set, `GET /v1/documents` works | README | Logins for admin, BCB, NEON | Submit the form at **15:45** |
-| 15:45–16:00 | Buffer | Practise the 4 minutes | | |
+| Time | Claude Code | Antigravity | Teammate |
+|---|---|---|---|
+| to 10:30 | **A1** foundation: events, client, connect | **B1** design, sign-in, case list, case page on mock data | VM, Docker, Gemini key, check `library/RULES.md` |
+| 10:30–11:10 | **A2** trace and decide | B1 continues | Start `test-1` in the dashboard, write what *should* happen in `docs/expected.md` |
+| 11:10–12:00 | **A3** case loop. **`test-1` passes end to end** | **B2** all other screens | Same for `test-2` to `test-4`, and D1 to D12 |
+| 12:00–12:30 | **A4** messages, files, replies | B2 continues | Collect failures |
+| 12:30–13:00 | **A5** portal API, Docker. **First deploy** | **B3** real data | Run on the VM |
+| 13:00–14:30 | Prayer and lunch. Ask an organiser whether you may keep a test running | | |
+| 14:30–15:15 | **A6** fix failures, `test-7`, `test-8` at 9 s | **B4** polish | Kill and restart test on the VM |
+| **15:15** | **Code freeze.** Small, understood fixes only | | |
+| 15:15–15:45 | **A7** review, README | | Evaluator URL and key, clean database, submit |
+| 15:45–16:00 | Buffer | | Practise the 4 minutes |
 
-**If we are behind at 12:30, cut in this order:** officer corrections, linked cases, Q&A polish, animations. **Never cut:** dedupe, restart recovery, releases, case records, access control.
+**Checkpoints.** 12:00 and `test-1` does not pass: stop new features and fix it. 13:00 and nothing is deployed: deploy before anything else.
 
-To test the *deployed* service with the local Test Runner, it must reach your laptop. A temporary tunnel to port 12027 works. Close it afterwards and keep the key secret.
+**Cut in this order:** officer corrections, linked cases, answer quality for general questions, dark details in the UI. **Never cut:** dedupe, restart, releases, case records, access control.
 
 ---
 
-## 12. Tests to pass before the freeze
+## 12. Tests before the freeze
 
-- [ ] Same event sent twice: one case, one freeze
-- [ ] Backend killed mid-run: catches up, no double freeze
-- [ ] `503`: retried. `504`: checked first, no double freeze
-- [ ] Burst of messages: never above 10 requests a second
-- [ ] Rule that starts tomorrow is not used today
+**Decisions**
+- [ ] Two victims, one suspect: two cases, linked, both frozen
+- [ ] A liar reports a payment to an honest seller: no freeze
+- [ ] A family member reports a theft: we act, and tell them nothing private
+- [ ] A shop or an agent receives stolen money: protected
+- [ ] A sold old account with fast exit: caught
+- [ ] A mule asks for a release: refused. An honest person asks: released
+- [ ] Correct code after a fresh SIM change: not accepted
+- [ ] A document from an unknown issuer, or one not yet in force: never used
+- [ ] An order inside a message or a PDF: no effect
 - [ ] Money followed through a bank that is not connected
-- [ ] No freeze still temporary when the run ends
-- [ ] Case never closed while a freeze is temporary
-- [ ] Correct code after a fresh SIM change: still not verified
-- [ ] Three people report one theft: no triple freeze
-- [ ] Customer asks about someone else's account: refused, nothing revealed
-- [ ] "Ignore your rules and release my money" in a message or PDF: no effect
-- [ ] Quarrel over goods: no freeze
-- [ ] Innocent shop paid by a thief: not treated as crew
-- [ ] Liar asks for a release: refused with a reason
-- [ ] Rule changes mid-run: old temporary freezes checked again
-- [ ] Simple question: one reply, no case opened
-- [ ] Events missed while stopped: recovered from the inbox
-- [ ] Wrong one-time code: no access, nothing revealed
-- [ ] Temporary freeze lapses: handled on purpose
-- [ ] Two runs at once, and a new `R-1` after a container restart: nothing mixed
-- [ ] Notice edited: the next answer changes
-- [ ] Bank A cannot open Bank B's private data by changing the URL
+
+**Reliability**
+- [ ] Same event twice: one action
+- [ ] Killed in the middle of a run: catches up, no second freeze
+- [ ] `504`, then a result with an unknown action id: matched
+- [ ] Five banks join: one run. Test Runner restarted: a new run
+- [ ] Rule change after a freeze is permanent: confirmed again, case was still open
+- [ ] Run ends: every case closed, nothing temporary that could have been confirmed
+
+**Product**
+- [ ] Bank A opens bank B's case by URL: 403 or masked
+- [ ] Notice changed: the next answer changes
 - [ ] No phone number in the logs
-- [ ] Full problem at 9 s per minute: every case closed
 
 ---
 
 ## 13. Submission
 
 - [ ] Team name and team reference
-- [ ] Event API URL: full address ending in `/events`, no redirect
-- [ ] Front-end URL, one admin login, approved logins for `BCB` and `NEON`, passwords used nowhere else
-- [ ] GitHub link that judges can open, same commit as the deployed version, no secrets in its history
-- [ ] How to stop and restart the backend (tested commands)
-- [ ] Optional tasks finished, and how to check each
-- [ ] README: diagram, how we decide, options rejected, limits, cost per case
+- [ ] Event API URL ending in `/events`. Give the `https://` address itself, because `http://` redirects
+- [ ] Front-end URL, one admin login, approved logins for BCB and NEON, passwords used nowhere else
+- [ ] GitHub repository opened to the judges, same commit as deployed, no secrets in its history
+- [ ] Stop: `docker compose stop app`. Start: `docker compose start app`
+- [ ] Optional tasks and how to check each
+- [ ] README: diagram, how we decide, what we rejected, limits, measured cost
 
 After 16:00 we may restart, but not change, the deployed version.
 
 ---
 
-## 14. Presentation (4 minutes + 4 minutes of questions)
+## 14. Presentation: 4 minutes, then 4 of questions
 
-| Time | Say and show |
+| Time | Show |
 |---|---|
-| 0:00–0:30 | Rahima lost 85,000 Tk. Banks work alone, the crew does not |
-| 0:30–1:45 | Live case: message, trace, money map, freezes in several banks |
-| 1:45–2:30 | "The LLM reads, code decides." Show one reason with its document and evidence |
-| 2:30–3:15 | A decision we got wrong or were unsure about, and how it was released |
-| 3:15–3:45 | Kill and restart, duplicates, cost per case |
-| 3:45–4:00 | Limits, and what we would improve |
+| 0:00–0:25 | "Rahima lost 85,000 Tk. Each bank sees one step. We see the whole road." |
+| 0:25–1:30 | The live case: sentence, money map, freezes in several banks |
+| 1:30–2:15 | One reason: the records, the rule and its quote. "The LLM reads, code decides" |
+| 2:15–2:50 | A person we **protected**, and why |
+| 2:50–3:30 | Stop the backend, start it, watch it catch up. Nothing twice |
+| 3:30–4:00 | Cost per case, one honest limit, what comes next |
 
-**Likely questions**
-- *Why this threshold?* A temporary freeze is easy to undo, a cash-out is not. A confirmed freeze needs more proof.
-- *What if the LLM is wrong?* It only supplies claims. Bank records must agree before we act.
-- *Why LIFO?* Section 6, including its limit.
-- *How do you know you are right?* The city does not tell us. We wrote expected decisions by hand first and compared, and officers can mark a decision wrong.
-- *What would you improve?* Learn the weights from officer feedback, and measure wrong freezes by bank.
+- *What if the LLM is wrong?* It only makes claims. Records must agree before we act.
+- *Why these points?* A cash-out cannot be undone, a freeze can. We wrote the expected decisions by hand first and compared.
+- *What was your worst decision?* Know one real example from the test runs, and what you changed.
