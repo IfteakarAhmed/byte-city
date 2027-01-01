@@ -80,8 +80,8 @@ export function CaseSidebar({ detail, selectedRun, runKey }: CaseSidebarProps) {
                 {fz.kind === 'TEMPORARY' && fz.endsAt && (
                   <div className="freeze-countdown num">
                     {cd
-                      ? `${cd.label} (${formatCityTime(fz.endsAt)})`
-                      : `Ends at ${formatCityTime(fz.endsAt)}`}
+                      ? `${cd.label} · Ends ${formatCityTime(fz.endsAt)} unless confirmed`
+                      : `Ends ${formatCityTime(fz.endsAt)} unless confirmed`}
                   </div>
                 )}
               </li>

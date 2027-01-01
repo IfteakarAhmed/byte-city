@@ -187,10 +187,14 @@ export function FreezesPage() {
                         {cd ? (
                           <span className={cd.urgent ? 'countdown-urgent' : 'countdown-normal'}>
                             {cd.label}{' '}
-                            <span className="countdown-muted">({formatCityTime(f.endsAt)})</span>
+                            <span className="countdown-muted">
+                              · Ends {formatCityTime(f.endsAt)} unless confirmed
+                            </span>
                           </span>
                         ) : f.kind === 'TEMPORARY' && f.endsAt ? (
-                          <span className="countdown-muted">Ends {formatCityTime(f.endsAt)}</span>
+                          <span className="countdown-muted">
+                            Ends {formatCityTime(f.endsAt)} unless confirmed
+                          </span>
                         ) : (
                           <span className="countdown-muted">—</span>
                         )}
@@ -239,11 +243,15 @@ export function FreezesPage() {
                     <span>{f.kind === 'PERMANENT' ? 'Permanent' : 'Temporary'}</span>
                     <span className="countdown-muted">Placed {formatCityTime(f.at)}</span>
                   </div>
-                  {cd && (
+                  {cd ? (
                     <div className={cd.urgent ? 'countdown-urgent num' : 'countdown-normal num'}>
-                      {cd.label} (ends {formatCityTime(f.endsAt)})
+                      {cd.label} · Ends {formatCityTime(f.endsAt)} unless confirmed
                     </div>
-                  )}
+                  ) : f.kind === 'TEMPORARY' && f.endsAt ? (
+                    <div className="countdown-muted num">
+                      Ends {formatCityTime(f.endsAt)} unless confirmed
+                    </div>
+                  ) : null}
                 </div>
               );
             })}

@@ -155,13 +155,16 @@ export function CasesPage() {
     [allCases]
   );
 
+  const urgentCases = useMemo(() => allCases.filter((c) => c.urgent), [allCases]);
+  const topUrgent = urgentCases[0] ?? null;
+
   const visibleCases = useMemo(() => {
-    if (view === 'urgent') return allCases.filter((c) => c.urgent);
+    if (view === 'urgent') return urgentCases;
     if (view === 'unsure') return allCases.filter((c) => c.unsure);
     if (view === 'open') return allCases.filter((c) => c.status !== 'CLOSED');
     if (view === 'closed') return allCases.filter((c) => c.status === 'CLOSED');
     return allCases;
-  }, [allCases, view]);
+  }, [allCases, urgentCases, view]);
 
   const movingForBar = useMemo(
     () => allCases.reduce((sum, c) => sum + c.moving, 0),
@@ -228,6 +231,33 @@ export function CasesPage() {
           );
         })}
       </div>
+
+      {/* Tab explanation for Urgent / Unsure */}
+      {view === 'urgent' && (
+        <p className="cases-tab-note">
+          Money is still moving, or a temporary freeze ends within 10 city minutes.
+        </p>
+      )}
+      {view === 'unsure' && (
+        <p className="cases-tab-note">
+          The score was Medium, or the facts disagreed.
+        </p>
+      )}
+
+      {/* Attention callout above the table when urgent cases exist */}
+      {topUrgent && (
+        <div className="info-banner">
+          <span>
+            <strong>Needs attention now:</strong>{' '}
+            <Link to={caseUrl(topUrgent.id)}>
+              <span className="mono">{topUrgent.id}</span>, {topUrgent.lastStep}
+            </Link>
+            {urgentCases.length > 1 && (
+              <span className="countdown-muted"> (+{urgentCases.length - 1} more)</span>
+            )}
+          </span>
+        </div>
+      )}
 
       {/* Error */}
       {error && (

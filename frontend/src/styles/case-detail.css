@@ -348,6 +348,18 @@
   line-height: 1.4;
 }
 
+.timeline-score-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.timeline-score-guide {
+  font-size: var(--text-small);
+  color: var(--ink-2);
+}
+
 .timeline-result {
   font-size: var(--text-body);
   color: var(--ink-2);

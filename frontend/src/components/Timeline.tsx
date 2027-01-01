@@ -1,7 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { CaseCorrection, CaseStep } from '../types/api';
+import { CaseCorrection, CaseStep, DecisionLevel } from '../types/api';
 import { evidenceKindLabel, formatCityTime, stepKindLabel } from '../utils/format';
 import { DecisionLevelTag } from './StateBadge';
+
+function decisionScoreGuide(level: DecisionLevel): string {
+  switch (level) {
+    case 'HIGH':
+      return 'High: 4 or more, freeze now';
+    case 'MEDIUM':
+      return 'Medium: 2 or 3, watch and ask';
+    case 'LOW':
+      return 'Low: 1 or less, no freeze';
+  }
+}
 
 interface TimelineProps {
   steps: CaseStep[];
@@ -116,10 +127,15 @@ export function Timeline({
                   <div className="timeline-top-row">
                     <span className="timeline-title">{step.title}</span>
                     {step.decision && (
-                      <DecisionLevelTag
-                        level={step.decision.level}
-                        score={step.decision.score}
-                      />
+                      <div className="timeline-score-wrap">
+                        <DecisionLevelTag
+                          level={step.decision.level}
+                          score={step.decision.score}
+                        />
+                        <span className="timeline-score-guide">
+                          {decisionScoreGuide(step.decision.level)}
+                        </span>
+                      </div>
                     )}
                   </div>
 
