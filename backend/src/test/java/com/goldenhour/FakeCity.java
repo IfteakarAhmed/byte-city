@@ -37,6 +37,7 @@ class FakeCity implements AutoCloseable {
     final Map<String, List<JsonNode>> inbox = new LinkedHashMap<>();
     /** What a look-up answers, by the end of its path, such as "transfers/TX-1". */
     final Map<String, JsonNode> records = new LinkedHashMap<>();
+    final Map<String, byte[]> files = new LinkedHashMap<>();
     final List<JsonNode> replies = new ArrayList<>();
     final List<JsonNode> closings = new ArrayList<>();
     private final Map<String, String> keys = new LinkedHashMap<>();
@@ -80,6 +81,13 @@ class FakeCity implements AutoCloseable {
             JsonNode body = exchange.getRequestMethod().equals("POST")
                     ? JSON.readTree(exchange.getRequestBody().readAllBytes()) : null;
             String record = String.join("/", java.util.Arrays.copyOfRange(path, Math.min(4, path.length), path.length));
+            if (files.containsKey(record)) {
+                byte[] bytes = files.get(record);
+                exchange.getResponseHeaders().add("Content-Type", "application/pdf");
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+                return;
+            }
             if (records.containsKey(record)) {
                 answer(exchange, 200, records.get(record));
                 return;

@@ -38,12 +38,14 @@ class Journal {
     private final TransactionTemplate tx;
     private final ActionLog actions;
     private final CaseStore store;
+    private final RuleBooks books;
 
-    Journal(JdbcClient db, TransactionTemplate tx, ActionLog actions, CaseStore store) {
+    Journal(JdbcClient db, TransactionTemplate tx, ActionLog actions, CaseStore store, RuleBooks books) {
         this.db = db;
         this.tx = tx;
         this.actions = actions;
         this.store = store;
+        this.books = books;
     }
 
     // Decisions
@@ -55,19 +57,16 @@ class Journal {
     void decisions(CaseRef ref, Facts f, List<Decision> decisions) {
         for (Decision d : decisions) {
             String bank = d.accountId() == null ? null : bank(f, d.accountId());
-            List<String> doubts = new java.util.ArrayList<>(f.doubts());
-            if (d.documentId() != null && f.unreadRules().contains(d.documentId())) {
-                doubts.add("Nobody has read " + d.documentId() + " yet, so we assume the limits of the rule it replaced");
-            }
-            decision(ref, f.now(), bank, d, doubts);
+            tx.executeWithoutResult(status -> save(ref, f.now(), bank, d, f.doubts(), f.unreadRules()));
         }
     }
 
     void decision(CaseRef ref, OffsetDateTime now, String bank, Decision d, List<String> doubts) {
-        tx.executeWithoutResult(status -> save(ref, now, bank, d, doubts));
+        tx.executeWithoutResult(status -> save(ref, now, bank, d, doubts, List.of()));
     }
 
-    private void save(CaseRef ref, OffsetDateTime now, String bank, Decision d, List<String> doubts) {
+    private void save(CaseRef ref, OffsetDateTime now, String bank, Decision d, List<String> doubts,
+                      List<String> unreadRules) {
         String title = Report.title(d, bank);
         Last last = db.sql("""
                         SELECT d.id, d.action, d.amount, d.level, d.score, d.document_id, s.title
@@ -77,6 +76,10 @@ class Journal {
                 .params(Arrays.asList(ref.runKey(), ref.caseId(), d.accountId())).query(Last.class).optional().orElse(null);
         List<String> unsure = new java.util.ArrayList<>(d.unsure());
         unsure.addAll(doubts);
+        String docId = d.documentId() != null ? d.documentId() : last == null ? null : last.documentId();
+        if (docId != null && unreadRules.contains(docId)) {
+            unsure.add("Nobody has read " + docId + " yet, so we assume the limits of the rule it replaced");
+        }
         if (last != null && same(last, d, title)) {
             db.sql("UPDATE decisions SET evidence = ?::jsonb, unsure = ?::jsonb WHERE id = ?")
                     .params(json(d.evidence()), json(unsure), last.id()).update();
@@ -233,7 +236,7 @@ class Journal {
         actions.ofCase(ref).forEach(a -> save(ref, line(a, banks, freezes, now)));
         store.callerUpdates(ref).forEach(u -> save(ref, new Line("UPDATE:" + u.path("n").asText(), at(u), "ANSWER",
                 "The caller sent " + asked(u.path("info").asText()), null, "DONE")));
-        seen(ref).forEach(e -> save(ref, seenLine(e, banks)));
+        seen(ref).forEach(e -> save(ref, seenLine(ref.runKey(), e, banks)));
         closing(ref);
     }
 
@@ -252,7 +255,7 @@ class Journal {
                 .map(CaseStore::tree).toList();
     }
 
-    private static Line seenLine(JsonNode e, Map<String, String> banks) {
+    private Line seenLine(String runKey, JsonNode e, Map<String, String> banks) {
         String key = e.path("kind").asText() + ":" + e.path("n").asText();
         String account = e.path("account_id").asText();
         return switch (e.path("kind").asText()) {
@@ -269,7 +272,7 @@ class Journal {
                     Words.tk(e.path("amount").asLong()) + " is no longer held, because nobody confirmed it in time", "FAILED");
             default -> new Line(key, at(e), "RULE_CHANGE", Words.bank(e.path("bank").asText()) + " replaced "
                     + e.path("withdrawn").asText() + " with " + e.path("document").path("id").asText(),
-                    "Our freeze must be confirmed under the new rule", "DONE");
+                    books.describeChange(runKey, e.path("withdrawn").asText()), "DONE");
         };
     }
 
