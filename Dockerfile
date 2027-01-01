@@ -21,6 +21,7 @@ WORKDIR /app
 COPY --chown=app:app --from=backend-build /src/target/backend.jar /app/app.jar
 COPY --chown=app:app library /library
 ENV LIBRARY_DIR=/library
+ENV JAVA_TOOL_OPTIONS="-Xms64m -Xmx224m -XX:MaxMetaspaceSize=112m -Xss256k -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
 USER app
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
