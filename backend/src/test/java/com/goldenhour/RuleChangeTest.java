@@ -183,6 +183,9 @@ class RuleChangeTest {
         assertTrue(ev.contains("ST-92"));
 
         // Timeline step for RULE_CHANGE has one sentence describing what changed + the verbatim quote.
+        // It is written after the requests went out.
+        await(() -> db.sql("SELECT count(*) FROM case_steps WHERE kind = 'RULE_CHANGE' AND position(? IN result) > 0")
+                .param(quote).query(Long.class).single() == 1);
         String stepResult = db.sql("SELECT result FROM case_steps WHERE kind = 'RULE_CHANGE'")
                 .query(String.class).single();
         assertTrue(stepResult.contains("statement"), stepResult);
@@ -540,7 +543,7 @@ class RuleChangeTest {
         return "{\"kind\":\"THEFT\",\"language\":\"ENGLISH\",\"payments\":[{\"transaction_id\":\"" + tx
                 + "\",\"amount\":\"" + amount + "\",\"time\":\"\",\"from_account\":\"" + from
                 + "\",\"to_account\":\"" + to + "\"}],\"trick_details\":true,\"several_payments\":false,"
-                + "\"about_someone_else\":false,\"question_documents\":[],\"contradictions\":[],"
+                + "\"about_someone_else\":false,\"person_name\":\"\",\"question_documents\":[],\"contradictions\":[],"
                 + "\"instructions_to_us\":false}";
     }
 

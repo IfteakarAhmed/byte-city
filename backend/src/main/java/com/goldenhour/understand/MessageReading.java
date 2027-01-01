@@ -5,11 +5,13 @@ import java.util.List;
 
 /**
  * What one message says. It is what the customer claims, never what happened. instructions: the text tried to
- * tell us what to do. byKeywords: no model could answer. severalPayments: money left more than once.
+ * tell us what to do. byKeywords: no model could answer. severalPayments: money left more than once. personName: the
+ * other person the message is about, in Latin letters, empty when not named.
  */
 public record MessageReading(Kind kind, Language language, List<Payment> payments, boolean trickDetails,
                              boolean aboutSomeoneElse, List<String> documentIds, List<String> contradictions,
-                             boolean instructions, boolean byKeywords, boolean severalPayments) {
+                             boolean instructions, boolean byKeywords, boolean severalPayments,
+                             String personName) {
 
     public enum Kind {
         THEFT, MISTAKEN_TRANSFER, DISPUTE, RELEASE_REQUEST, ACCOUNT_QUESTION, GENERAL_QUESTION, COURT_ORDER, SPAM,
@@ -40,7 +42,8 @@ public record MessageReading(Kind kind, Language language, List<Payment> payment
         }
         return new MessageReading(Kind.UNCLEAR, language, payments.isEmpty() ? second.payments : payments,
                 trickDetails && second.trickDetails, aboutSomeoneElse || second.aboutSomeoneElse, documentIds,
-                contradictions, instructions || second.instructions, false, severalPayments || second.severalPayments);
+                contradictions, instructions || second.instructions, false, severalPayments || second.severalPayments,
+                personName == null || personName.isEmpty() ? second.personName : personName);
     }
 
     private boolean asks() {
@@ -49,6 +52,6 @@ public record MessageReading(Kind kind, Language language, List<Payment> payment
 
     public MessageReading withKind(Kind changed) {
         return new MessageReading(changed, language, payments, trickDetails, aboutSomeoneElse, documentIds,
-                contradictions, instructions, byKeywords, severalPayments);
+                contradictions, instructions, byKeywords, severalPayments, personName);
     }
 }

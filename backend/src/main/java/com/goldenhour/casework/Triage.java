@@ -18,6 +18,7 @@ import com.goldenhour.understand.Answerer;
 import com.goldenhour.understand.LlmContext;
 import com.goldenhour.understand.MessageReader;
 import com.goldenhour.understand.MessageReading;
+import com.goldenhour.understand.Names;
 import com.goldenhour.understand.MessageReading.Kind;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -198,7 +199,10 @@ class Triage implements MessageIntake {
         return Optional.of(theftCase(m, mentioned, found, from, named));
     }
 
-    /** A relative names the person, not the account: the open case of tonight whose account holder they name. */
+    /**
+     * A relative names the person, not the account: the open case of tonight whose account holder they name. A name
+     * that is only alike, as when it was written in Bangla, counts when it fits exactly one of these accounts.
+     */
     private String victimNamed(Message m) {
         String text = spaced(m.text());
         List<String> victims = db.sql("""
@@ -206,17 +210,21 @@ class Triage implements MessageIntake {
                         WHERE t.run_key = ? AND c.type = 'THEFT' AND c.closed_at IS NULL AND t.at BETWEEN ? AND ?
                         GROUP BY t.from_account ORDER BY min(c.id)""")
                 .params(m.run().runKey(), m.at().minus(SAME_THEFT), m.at().plus(SAME_THEFT)).query(String.class).list();
+        List<String> alike = new ArrayList<>();
         for (String account : victims) {
             try {
                 String owner = city.account(m.run().runId(), account).owner();
                 if (owner != null && owner.strip().contains(" ") && text.contains(spaced(owner))) {
                     return account;
                 }
+                if (Names.alike(m.reading().personName(), owner)) {
+                    alike.add(account);
+                }
             } catch (CityException e) {
                 log.warn("run {}: account not read, {}", m.run().runKey(), e.code());
             }
         }
-        return null;
+        return alike.size() == 1 ? alike.getFirst() : null;
     }
 
     /** Lower case with single spaces and one around the whole, so that only whole names are found. */

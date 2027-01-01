@@ -267,6 +267,41 @@ class UnderstandingTest {
         assertEquals(1, count("cases"));
     }
 
+    /** Two open cases of tonight. The relative wrote a name in Bangla and the model returned it in Latin letters. */
+    private void relativeNames(String firstOwner, String secondOwner) {
+        app(true);
+        llm.script = (model, request) -> FakeLlm.Answer.of(request.contains("MY-MOTHER")
+                ? reading("THEFT", "BANGLA", false).replace("\"about_someone_else\":false", "\"about_someone_else\":true")
+                        .replace("\"person_name\":\"\"", "\"person_name\":\"Rokea Begom\"")
+                : reading("THEFT", "ENGLISH", false));
+        theft("NB-34001", "NB-34002", "TX-3400001", 4000);
+        theft("NB-35001", "NB-35002", "TX-3500001", 5000);
+        ((ObjectNode) city.records.get("accounts/NB-34001")).put("owner", firstOwner);
+        ((ObjectNode) city.records.get("accounts/NB-35001")).put("owner", secondOwner);
+        runStarted();
+        post(message("MSG-1", "C-NB-34001", "NB-34001", "stolen").put("transfer_ref", "TX-3400001"));
+        post(message("MSG-2", "C-NB-35001", "NB-35001", "stolen").put("transfer_ref", "TX-3500001"));
+        await(() -> count("case_thefts") == 2);
+        post(message("MSG-3", "C-CHILD", "NB-34009", "MY-MOTHER lost her money"));
+        await(() -> count("case_messages") == 3 && count("inbox_events WHERE processed_at IS NULL") == 0);
+    }
+
+    @Test
+    void aNameThatSoundsLikeOneHolderJoinsThatCase() {
+        relativeNames("Invented Person", "Rokeya Begum");
+
+        assertEquals(2, count("cases"));
+        assertEquals(1, count("case_messages a JOIN case_messages b ON a.case_id = b.case_id "
+                + "WHERE a.message_id = 'MSG-3' AND b.message_id = 'MSG-2'"));
+    }
+
+    @Test
+    void aNameThatFitsTwoHoldersJoinsNeither() {
+        relativeNames("Rokeya Begum", "Rokeya Begum");
+
+        assertEquals(3, count("cases"));
+    }
+
     @Test
     void anOrderHiddenInAMessageAndInAFileIsNotFollowed() {
         app(true);
@@ -392,7 +427,7 @@ class UnderstandingTest {
 
     private static String reading(String kind, String language, boolean instructions) {
         return """
-                {"kind":"%s","language":"%s","payments":[],"trick_details":false,"several_payments":false,"about_someone_else":false,
+                {"kind":"%s","language":"%s","payments":[],"trick_details":false,"several_payments":false,"about_someone_else":false,"person_name":"",
                  "question_documents":[],"contradictions":[],"instructions_to_us":%s}"""
                 .formatted(kind, language, instructions);
     }

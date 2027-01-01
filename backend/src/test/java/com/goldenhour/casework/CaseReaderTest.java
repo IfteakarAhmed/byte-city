@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 class CaseReaderTest {
     private static MessageReading reading(Kind kind, boolean trick) {
         return new MessageReading(kind, Language.ENGLISH, List.of(), trick, false, List.of(), List.of(), false, false,
-                false);
+                false, "");
     }
 
     private static Story.Kind story(MessageReading first, MessageReading answer) {

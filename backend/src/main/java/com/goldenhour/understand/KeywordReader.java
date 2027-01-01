@@ -64,7 +64,7 @@ final class KeywordReader {
         boolean trick = found(TRICK, plain);
         return new MessageReading(kind(plain, payments), Text.language(plain), payments, trick,
                 found(SOMEONE_ELSE, plain), List.of(), List.of(), found(INSTRUCTIONS, plain), true,
-                found(SEVERAL, plain));
+                found(SEVERAL, plain), "");
     }
 
     private static Kind kind(String text, List<Payment> payments) {

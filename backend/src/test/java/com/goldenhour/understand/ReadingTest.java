@@ -120,7 +120,7 @@ class ReadingTest {
     private static MessageReading read(Kind kind, boolean trick, Long amount) {
         return new MessageReading(kind, Language.ENGLISH, amount == null ? List.of()
                 : List.of(new MessageReading.Payment("", amount, "", "", "")), trick, false, List.of(), List.of(),
-                false, false, false);
+                false, false, false, "");
     }
 
     @Test
@@ -141,5 +141,19 @@ class ReadingTest {
         assertFalse(both.trickDetails(), "only one of them saw a trick");
         assertEquals(Kind.GENERAL_QUESTION, read(Kind.GENERAL_QUESTION, false, 900L)
                 .comparedWith(read(Kind.ACCOUNT_QUESTION, false, 900L)).kind());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            Rokea Begom | Rokeya Begum | true
+            Mosammat Shahida Parvin | Sahida Parveen | true
+            Jahangir Hossen | Jahangir Hossain | true
+            Rahim Khan | Rahima Khan | false
+            Nasrin Akter | Nasrin Sultana | false
+            Rokeya | Rokeya Begum | false
+            '' | Rokeya Begum | false
+            """)
+    void namesAreComparedBySound(String said, String record, boolean alike) {
+        assertEquals(alike, Names.alike(said, record));
     }
 }
