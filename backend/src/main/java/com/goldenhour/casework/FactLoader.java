@@ -107,9 +107,15 @@ class FactLoader {
             outcome.toLookUp().stream().filter(a -> !read.containsKey(a) && !unreachable.contains(a)).forEach(toRead::add);
             if (toRead.isEmpty()) {
                 store.saveThefts(ref, thefts, theft.victimId());
+                Map<String, String> owners = new HashMap<>();
+                read.forEach((id, r) -> {
+                    if (r.owner() != null) {
+                        owners.put(id, r.owner());
+                    }
+                });
                 return Optional.of(new Facts(theft, outcome, book, sent, freezes, answers.settled(), unreachable,
                         books.unread(run.runKey()), store.duplicateOf(ref), messages.getFirst().path("id").asText(),
-                        run.endsAt()));
+                        run.endsAt(), owners));
             }
         }
     }

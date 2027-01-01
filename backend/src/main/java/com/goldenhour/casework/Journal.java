@@ -81,11 +81,11 @@ class Journal {
                 .params(ref.runKey(), ref.caseId(), f.now(), title, Report.reason(d)).query(Long.class).single();
         db.sql("""
                         INSERT INTO decisions (run_key, case_id, step_id, action, account_id, amount, level, score, signals,
-                                               document_id, quote, evidence, unsure, decided_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?::jsonb, ?::jsonb, ?)""")
+                                               document_id, quote, evidence, unsure, decided_at, reason)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?::jsonb, ?::jsonb, ?, ?)""")
                 .params(Arrays.asList(ref.runKey(), ref.caseId(), step, d.action().name(), d.accountId(), d.amount(),
                         d.level() == null ? null : d.level().name(), d.score(), json(d.signals()), d.documentId(), d.quote(),
-                        json(d.evidence()), json(unsure), f.now())).update();
+                        json(d.evidence()), json(unsure), f.now(), d.reason())).update();
     }
 
     private static boolean same(Last last, Decision d, String title) {
@@ -107,21 +107,61 @@ class Journal {
     /** Saves who is who. Returns the other open cases that must hear about a newly suspected account. */
     Set<CaseRef> accounts(CaseRef ref, Facts f, List<Decision> decisions) {
         Map<String, String> roles = new LinkedHashMap<>();
-        decisions.stream().filter(d -> d.accountId() != null && d.level() != null)
-                .forEach(d -> roles.put(d.accountId(), d.level() == Level.LOW ? "BYSTANDER" : "SUSPECT"));
+        Map<String, String> levels = new HashMap<>();
+        decisions.stream().filter(d -> d.accountId() != null && d.level() != null).forEach(d -> {
+            roles.put(d.accountId(), d.level() == Level.LOW ? "BYSTANDER" : "SUSPECT");
+            levels.put(d.accountId(), d.level().name());
+        });
         f.theft().thefts().stream().map(Theft::fromAccount).forEach(a -> roles.put(a, "VICTIM"));
         Set<CaseRef> toWake = new LinkedHashSet<>();
         roles.forEach((account, role) -> {
-            boolean news = db.sql("""
-                            INSERT INTO case_accounts (run_key, case_id, account_id, role, bank) VALUES (?, ?, ?, ?, ?)
-                            ON CONFLICT (run_key, case_id, account_id) DO UPDATE SET role = excluded.role
-                            WHERE case_accounts.role <> excluded.role""")
-                    .params(Arrays.asList(ref.runKey(), ref.caseId(), account, role, bank(f, account))).update() == 1;
-            if (news && role.equals("SUSPECT")) {
+            Place place = f.outcome().trace().place(account).orElse(null);
+            var holder = f.theft().holders().get(account);
+            String type = holder == null ? null : holder.type();
+            String owner = f.owners().get(account);
+            long received = place == null ? 0L : place.received();
+            long held = place == null ? 0L : place.held();
+            String level = role.equals("VICTIM") ? null : levels.get(account);
+            String prevRole = db.sql("SELECT role FROM case_accounts WHERE run_key = ? AND case_id = ? AND account_id = ?")
+                    .params(ref.runKey(), ref.caseId(), account).query(String.class).optional().orElse(null);
+            db.sql("""
+                            INSERT INTO case_accounts (run_key, case_id, account_id, role, bank, owner, account_type,
+                                                       received, held, level)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT (run_key, case_id, account_id) DO UPDATE SET
+                                role = excluded.role,
+                                bank = coalesce(excluded.bank, case_accounts.bank),
+                                owner = coalesce(excluded.owner, case_accounts.owner),
+                                account_type = coalesce(excluded.account_type, case_accounts.account_type),
+                                received = excluded.received,
+                                held = excluded.held,
+                                level = excluded.level""")
+                    .params(Arrays.asList(ref.runKey(), ref.caseId(), account, role, bank(f, account), owner, type,
+                            received, held, level)).update();
+            if ("SUSPECT".equals(role) && !"SUSPECT".equals(prevRole)) {
                 toWake.addAll(otherCasesWith(ref, account));
             }
         });
+        saveFlows(ref, f);
         return toWake;
+    }
+
+    private void saveFlows(CaseRef ref, Facts f) {
+        var trace = f.outcome().trace();
+        String relation = f.theft().thefts().isEmpty() ? "UNKNOWN" : f.theft().ownerConfirmed() ? "OWNER" : "REPORTER";
+        db.sql("UPDATE cases SET cashed_out = ?, out_of_sight = ?, caller_relation = ? WHERE run_key = ? AND id = ?")
+                .params(trace.cashedOut(), trace.outOfSight(), relation, ref.runKey(), ref.caseId()).update();
+        db.sql("DELETE FROM case_flows WHERE run_key = ? AND case_id = ?").params(ref.runKey(), ref.caseId()).update();
+        for (var flow : trace.flows()) {
+            String to = flow.to() != null ? flow.to() : "CASH".equals(flow.toBank()) ? "CASH" : "UNKNOWN";
+            db.sql("""
+                            INSERT INTO case_flows (run_key, case_id, ref, from_account, to_account, to_bank, amount, at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT (run_key, case_id, ref, from_account, to_account)
+                            DO UPDATE SET amount = excluded.amount, to_bank = excluded.to_bank, at = excluded.at""")
+                    .params(Arrays.asList(ref.runKey(), ref.caseId(), flow.ref(), flow.from(), to, flow.toBank(),
+                            flow.stolen(), flow.at())).update();
+        }
     }
 
     private List<CaseRef> otherCasesWith(CaseRef ref, String account) {
