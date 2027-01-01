@@ -233,7 +233,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           at: '2027-01-01T09:40:00Z',
           kind: 'DECISION',
           title: 'Placed temporary freeze of 50,000 Tk at Neon Bank',
-          result: 'Accepted, temporary — ends at 09:55',
+          result: 'Accepted, temporary — ends at 15:55',
           state: 'DONE',
           nodeIds: ['n2'], // pending backend approval
           decision: {
@@ -255,14 +255,14 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
               { id: 'ST-410', kind: 'STATEMENT' },
               { id: 'NB-…6120', kind: 'ACCOUNT' },
             ],
-            unsure: ['Remaining 42,000 Tk needs renewal or police report before 09:55'],
+            unsure: ['Remaining 42,000 Tk needs renewal or police report before 15:55'],
           },
         },
         {
           id: 406,
           at: '2027-01-01T09:46:00Z',
           kind: 'ACTION',
-          title: 'Watching NB-…6120 and preparing renewal before 09:55',
+          title: 'Watching NB-…6120 and preparing renewal before 15:55',
           result: 'Waiting for police report or minute-24 renewal',
           state: 'WAITING',
           decision: null,
@@ -334,7 +334,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
             name: 'receipt_photo.pdf',
             result: 'MISMATCH',
             notes: [
-              'Receipt shows 08:10, while transfer TX-9098412 occurred at 09:18',
+              'Receipt shows 14:10, while transfer TX-9098412 occurred at 15:18',
               'Amount 64,000 Tk matches bank record',
             ],
           },
@@ -424,7 +424,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
               { id: 'F-38', kind: 'FILE' },
             ],
             unsure: [
-              'Receipt timestamp (08:10) disagrees with transfer time (09:18)',
+              'Receipt timestamp (14:10) disagrees with transfer time (15:18)',
               'Caller has not yet explained how account access was lost',
             ],
           },
@@ -451,7 +451,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
       ],
       freezes: [],
       unsure: [
-        'Uploaded receipt shows 08:10 while transfer TX-9098412 happened at 09:18.',
+        'Uploaded receipt shows 14:10 while transfer TX-9098412 happened at 15:18.',
         'Decision scored Medium (+3); ready to freeze immediately if money begins to leave OH-…7742.',
       ],
       linkedCases: [],
@@ -1509,7 +1509,7 @@ const INITIAL_CASES_BY_RUN: Record<string, CaseDetail[]> = {
           at: '2027-01-01T07:10:00Z',
           kind: 'LOOKUP',
           title: 'Traced 31,000 Tk through DW-…4120',
-          result: 'Already withdrawn as cash at 07:05',
+          result: 'Already withdrawn as cash at 13:05',
           state: 'DONE',
           decision: null,
         },
@@ -2031,7 +2031,7 @@ const MOCK_ACTIVITY_BY_RUN: Record<string, AdminActivityItem[]> = {
       at: '2027-01-01T09:46:00Z',
       caseId: 'C-204',
       bank: 'NEON',
-      text: 'Watching NB-…6120 and preparing temporary freeze renewal before 09:55',
+      text: 'Watching NB-…6120 and preparing temporary freeze renewal before 15:55',
     },
     {
       at: '2027-01-01T09:42:00Z',

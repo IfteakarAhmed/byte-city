@@ -32,25 +32,33 @@ export function formatUsd(cost: number): string {
   return `$${cost.toFixed(4)}`;
 }
 
+const cityClock = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Dhaka',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+function cityParts(d: Date): Record<string, string> {
+  return Object.fromEntries(cityClock.formatToParts(d).map((p) => [p.type, p.value]));
+}
+
 export function formatCityTime(iso: string | null | undefined): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  const hh = String(d.getUTCHours()).padStart(2, '0');
-  const mm = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
+  const { hour, minute } = cityParts(d);
+  return `${hour}:${minute}`;
 }
 
 export function formatCityDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const day = d.getUTCDate();
-  const mon = months[d.getUTCMonth()];
-  const hh = String(d.getUTCHours()).padStart(2, '0');
-  const mm = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${day} ${mon}, ${hh}:${mm}`;
+  const { day, month, hour, minute } = cityParts(d);
+  return `${day} ${month}, ${hour}:${minute}`;
 }
 
 export function minutesRemaining(endsAt: string | null, cityNow: string | null): number | null {
