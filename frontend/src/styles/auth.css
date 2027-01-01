@@ -1,0 +1,120 @@
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6) var(--space-4);
+  background-color: var(--page);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  padding: var(--space-6);
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.auth-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.auth-brand {
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--action);
+}
+
+.auth-title {
+  font-size: var(--text-page);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.auth-desc {
+  font-size: var(--text-body);
+  color: var(--ink-2);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auth-error {
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background-color: var(--lost-bg);
+  color: var(--lost);
+  font-size: var(--text-small);
+  border: 1px solid rgba(179, 38, 30, 0.25);
+}
+
+.auth-footer {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-body);
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.auth-status-meta {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background-color: var(--page);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-small);
+  color: var(--ink-2);
+}
+
+.auth-status-meta strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.mock-accounts {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mock-accounts-title {
+  font-size: var(--text-small);
+  color: var(--ink-2);
+}
+
+.mock-accounts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+@media (max-width: 420px) {
+  .auth-card {
+    padding: var(--space-5);
+  }
+
+  .mock-accounts-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,52 @@
+:root {
+  /* Core palette (docs/design.md) */
+  --page: #F4F6F5;
+  --surface: #FFFFFF;
+  --ink: #14211F;
+  --ink-2: #566461;
+  --line: #DCE3E0;
+  --action: #0B5D57;
+  --action-hover: #084843;
+
+  /* Money & state colours — always paired with a word */
+  --frozen: #1F5FBF;
+  --moving: #A85B00;
+  --lost: #B3261E;
+  --safe: #2B7A3F;
+
+  /* 10% tinted state backgrounds */
+  --action-bg: rgba(11, 93, 87, 0.1);
+  --frozen-bg: rgba(31, 95, 191, 0.1);
+  --moving-bg: rgba(168, 91, 0, 0.1);
+  --lost-bg: rgba(179, 38, 30, 0.1);
+  --safe-bg: rgba(43, 122, 63, 0.1);
+  --neutral-bg: #EBF0EE;
+
+  /* Typography */
+  --font-sans: 'Hind Siliguri', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --text-page: 24px;
+  --text-sentence: 20px;
+  --text-section: 17px;
+  --text-body: 15px;
+  --text-small: 13px;
+
+  /* Shape & spacing (4px steps, 24px between sections) */
+  --radius: 6px;
+  --radius-sm: 4px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Layout */
+  --nav-width: 220px;
+  --content-max: 1200px;
+
+  /* Shadows only for menus and dialogs */
+  --shadow-menu: 0 8px 24px rgba(20, 33, 31, 0.14);
+}
