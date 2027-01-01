@@ -61,7 +61,8 @@ final class Planner {
         Set<Ask> wanted = new LinkedHashSet<>();
         if (!f.theft().thefts().isEmpty() && decisions.stream().noneMatch(d -> d.action() == Decision.Action.REJECT)) {
             wanted.add(Ask.HOW_IT_HAPPENED);
-            f.book().policeReportOver(f.now()).filter(limit -> f.loss() > limit)
+            boolean haveOne = f.theft().evidence().stream().anyMatch(e -> e.kind() == EvidenceKind.POLICE_REPORT);
+            f.book().policeReportOver(f.now()).filter(limit -> f.loss() > limit && !haveOne)
                     .ifPresent(limit -> wanted.add(Ask.POLICE_REPORT));
         }
         decisions.forEach(d -> wanted.addAll(d.ask()));
@@ -228,7 +229,7 @@ final class Planner {
         f.actions().stream().filter(a -> a.type() == ActionType.WATCH_ACCOUNT && a.result() != null)
                 .map(a -> a.result().path("ends_at").asText("")).filter(t -> !t.isEmpty())
                 .forEach(t -> times.add(OffsetDateTime.parse(t)));
-        if (!f.unreachable().isEmpty() || f.freezes().stream().anyMatch(o -> o.state().status() == FreezeState.Status.STARTING)) {
+        if (f.filesWaiting() || !f.unreachable().isEmpty() || f.freezes().stream().anyMatch(o -> o.state().status() == FreezeState.Status.STARTING)) {
             times.add(f.now().plusMinutes(1));
         }
         return times.stream().filter(t -> t.isAfter(f.now())).distinct().toList();

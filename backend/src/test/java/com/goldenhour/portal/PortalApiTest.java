@@ -616,6 +616,75 @@ class PortalApiTest {
         assertEquals(200, client.get("/health").statusCode());
     }
 
+    @Test
+    void releaseCasesNonTheftCasesDirectRepliesAndMainFileFormatWork() throws Exception {
+        String runKey = "http://city.test|R-40|1";
+        OffsetDateTime t0 = OffsetDateTime.parse("2027-01-01T10:00:00Z");
+        insertRun(runKey, "R-40", "RUNNING", t0, t0.plusMinutes(60), t0.plusMinutes(15));
+
+        // 1. Release case (no case_thefts, has case_accounts + decision).
+        long releaseId = insertCase(runKey, "K-401", "RELEASE", "CLOSED", "RELEASE_REFUSED",
+                t0.plusMinutes(2), t0.plusMinutes(9), 0, 0, "OWNER");
+        insertMessage(runKey, 1, releaseId, "MSG-401", "NEON", t0.plusMinutes(2), "Rafiul Islam",
+                List.of("NB-904001"), "Please unfreeze my account", null, null);
+        insertAccount(runKey, releaseId, "NB-904001", "SUSPECT", "NEON", "Rafiul Islam", "PERSONAL", 45_000, 45_000, "HIGH");
+        long relStep = insertStep(runKey, releaseId, t0.plusMinutes(8), "DECISION",
+                "Keep the money in NB-…4001 at Neon Bank frozen", "High score", "DONE");
+        insertDecision(runKey, releaseId, relStep, "REFUSE_RELEASE", "NB-904001", 45_000L, "HIGH", 5,
+                "[]", "NB-M03", "When the statement and the records disagree, the freeze stays.",
+                "[\"NB-904001\"]", "[]", t0.plusMinutes(8), "Funds came from a theft trail");
+
+        // 2. Case without a theft (rejected theft report, plus main's files_read {fields, result} format).
+        long noTheftId = insertCase(runKey, "K-402", "THEFT", "CLOSED", "REJECTED",
+                t0.plusMinutes(3), t0.plusMinutes(10), 0, 0, "UNKNOWN");
+        insertMessage(runKey, 2, noTheftId, "MSG-402", "BCB", t0.plusMinutes(3), "Nusrat Jahan",
+                List.of("BC-904002"), "Check my payment please", "F-402", "gd_copy.pdf");
+        db.sql("INSERT INTO files_read (run_key, file_id, sha256, result) VALUES (?, 'F-402', 'def', ?::jsonb)")
+                .params(runKey, """
+                        {"fields":{"type":"POLICE_REPORT","transaction_ids":["TX-1"],"amounts":[10000],
+                         "from_account":"BC-904002","to_account":"","instructions":true},"result":"MATCH"}""")
+                .update();
+
+        // 3. Direct reply and LLM call with case_id IS NULL (general question, no case).
+        db.sql("""
+                        INSERT INTO replies (run_key, case_id, intent_key, message_id, text, state, at)
+                        VALUES (?, NULL, 'DIRECT', 'MSG-Q1', 'Branches close at 4 PM.', 'DONE', ?)""")
+                .params(runKey, t0.plusMinutes(4)).update();
+        db.sql("""
+                        INSERT INTO llm_calls (run_key, case_id, message_id, purpose, provider, model, tokens_in, tokens_out, cost, ok)
+                        VALUES (?, NULL, 'MSG-Q1', 'ANSWER_QUESTION', 'gemini', 'gemini-test', 120, 40, 0.0040, true)""")
+                .params(runKey).update();
+
+        Client neon = signIn("neon@portal.test", "neon-pass-123");
+        JsonNode neonDetail = json(neon.get("/api/cases/K-401?run=" + encode(runKey)));
+        assertEquals("RELEASE", neonDetail.path("type").asText());
+        assertEquals("RELEASE_REFUSED", neonDetail.path("outcome").asText());
+        assertEquals("OWNER", neonDetail.path("caller").path("relation").asText());
+        assertEquals(0, neonDetail.path("moving").asLong());
+        assertEquals(1, neonDetail.path("map").path("nodes").size());
+        assertEquals("Funds came from a theft trail",
+                neonDetail.path("steps").get(0).path("decision").path("reason").asText());
+
+        Client bcb = signIn("bcb@portal.test", "bcb-pass-123");
+        // BCB cannot open NEON's release case.
+        assertEquals(403, bcb.get("/api/cases/K-401?run=" + encode(runKey)).statusCode());
+        // BCB can open its non-theft case and sees synthesized file notes from main's fields format.
+        JsonNode bcbDetail = json(bcb.get("/api/cases/K-402?run=" + encode(runKey)));
+        assertEquals("REJECTED", bcbDetail.path("outcome").asText());
+        assertEquals(0, bcbDetail.path("replies").size());
+        JsonNode file = bcbDetail.path("caller").path("files").get(0);
+        assertEquals("MATCH", file.path("result").asText());
+        assertTrue(file.path("notes").toString().contains("Police report"));
+        assertTrue(file.path("notes").toString().contains("ignored"));
+
+        // Admin costs include the case-less question call in total/byPurpose without crashing byCase.
+        Client admin = signIn("admin@portal.test", "admin-pass-123");
+        JsonNode costs = json(admin.get("/api/admin/costs?run=" + encode(runKey)));
+        assertEquals(1, costs.path("calls").asInt());
+        assertEquals(0.0040, costs.path("total").asDouble(), 0.0001);
+        assertEquals(0, costs.path("cases").size());
+    }
+
     // Helpers
 
     private Client signIn(String email, String password) throws Exception {

@@ -27,6 +27,11 @@ public class Cases {
         });
     }
 
+    public void join(CaseRef ref, String messageId) {
+        db.sql("INSERT INTO case_messages (run_key, message_id, case_id) VALUES (?, ?, ?)")
+                .params(ref.runKey(), messageId, ref.caseId()).update();
+    }
+
     private CaseRef open(String runKey, String messageId) {
         long id = db.sql("INSERT INTO cases (run_key) VALUES (?) RETURNING id")
                 .param(runKey).query(Long.class).single();

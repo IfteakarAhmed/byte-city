@@ -347,7 +347,7 @@ class CaseQueries {
                 }
             }
 
-            this.banks = computeBanks(messages, thefts, accounts, flows, freezes, accountBanks);
+            this.banks = computeBanks(messages, thefts, accounts, flows, freezes, steps, accountBanks);
             this.type = row.type() != null && !row.type().isBlank() ? row.type()
                     : !thefts.isEmpty() ? "THEFT" : "OTHER";
 
@@ -538,6 +538,9 @@ class CaseQueries {
                     result = r;
                 }
                 notes = parseStringList(parsed.path("notes").toString());
+                if (notes.isEmpty() && parsed.has("fields")) {
+                    notes = summarizeFileFields(parsed.path("fields"), r);
+                }
             }
             files.add(new CallerFile(fileId, fileName, result, notes));
         }
@@ -731,6 +734,9 @@ class CaseQueries {
             return "A customer requested release of a freeze; the records are being checked.";
         }
         if (item.reported() <= 0) {
+            if ("REJECTED".equals(item.outcome())) {
+                return "The bank records showed no transfer matching this report, so no freeze was placed.";
+            }
             return "This case is being checked against bank records.";
         }
         StringBuilder sb = new StringBuilder();
@@ -951,17 +957,19 @@ class CaseQueries {
         List<AccountRow> accounts = loadAccounts(row);
         List<FlowRow> flows = loadFlows(row);
         List<FreezeRow> freezes = loadFreezes(row);
+        List<StepRow> steps = loadSteps(row);
         Map<String, String> accBanks = new HashMap<>();
         accounts.forEach(a -> {
             String b = a.resolvedBank();
             if (b != null) accBanks.put(a.accountId(), b);
         });
-        return computeBanks(messages, thefts, accounts, flows, freezes, accBanks);
+        return computeBanks(messages, thefts, accounts, flows, freezes, steps, accBanks);
     }
 
     private static List<String> computeBanks(List<JsonNode> messages, List<TheftRow> thefts,
                                              List<AccountRow> accounts, List<FlowRow> flows,
-                                             List<FreezeRow> freezes, Map<String, String> accountBanks) {
+                                             List<FreezeRow> freezes, List<StepRow> steps,
+                                             Map<String, String> accountBanks) {
         LinkedHashSet<String> set = new LinkedHashSet<>();
         for (JsonNode m : messages) {
             addBank(set, m.path("bank").asText(null));
@@ -981,7 +989,36 @@ class CaseQueries {
         for (FreezeRow f : freezes) {
             addBank(set, resolveBank(f.accountId(), accountBanks));
         }
+        for (StepRow s : steps) {
+            if (s.dAccountId() != null) {
+                addBank(set, resolveBank(s.dAccountId(), accountBanks));
+            }
+        }
         return List.copyOf(set);
+    }
+
+    private static List<String> summarizeFileFields(JsonNode fields, String checkResult) {
+        List<String> notes = new ArrayList<>();
+        String type = fields.path("type").asText("");
+        if (!type.isEmpty()) {
+            notes.add("Document type: " + switch (type) {
+                case "POLICE_REPORT" -> "Police report";
+                case "PAYMENT_PROOF" -> "Payment proof";
+                case "COURT_ORDER" -> "Court order";
+                default -> "Other document";
+            });
+        }
+        if ("MATCH".equals(checkResult)) {
+            notes.add("Details match bank records");
+        } else if ("MISMATCH".equals(checkResult)) {
+            notes.add("Details disagree with bank records");
+        } else if ("NOT_FOUND".equals(checkResult)) {
+            notes.add("No matching transfer found in bank records");
+        }
+        if (fields.path("instructions").asBoolean(false)) {
+            notes.add("File contained instructions for the system (ignored)");
+        }
+        return notes;
     }
 
     private static void addBank(Set<String> set, String bank) {

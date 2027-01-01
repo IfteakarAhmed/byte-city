@@ -1,0 +1,75 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: goldenhour
+      POSTGRES_USER: goldenhour
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-goldenhour}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U goldenhour -d goldenhour"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      CITY_URL: ${APP_CITY_URL:-http://test-runner:12027}
+      CITY_KEY: ${CITY_KEY:?set CITY_KEY in .env}
+      DB_URL: jdbc:postgresql://db:5432/goldenhour
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-goldenhour}
+      LIBRARY_DIR: /library
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_FALLBACK_MODEL: ${GEMINI_FALLBACK_MODEL:-}
+      GEMINI_PDF_MODEL: ${GEMINI_PDF_MODEL:-}
+      BACKUP_LLM_API_KEY: ${BACKUP_LLM_API_KEY:-}
+      BACKUP_LLM_MODEL: ${BACKUP_LLM_MODEL:-}
+      LLM_THINKING_MESSAGE: ${LLM_THINKING_MESSAGE:-low}
+      LLM_THINKING_PDF: ${LLM_THINKING_PDF:-medium}
+      PORTAL_ADMIN_NAME: ${PORTAL_ADMIN_NAME:-}
+      PORTAL_ADMIN_EMAIL: ${PORTAL_ADMIN_EMAIL:-}
+      PORTAL_ADMIN_PASSWORD: ${PORTAL_ADMIN_PASSWORD:-}
+      PORTAL_BCB_NAME: ${PORTAL_BCB_NAME:-}
+      PORTAL_BCB_EMAIL: ${PORTAL_BCB_EMAIL:-}
+      PORTAL_BCB_PASSWORD: ${PORTAL_BCB_PASSWORD:-}
+      PORTAL_NEON_NAME: ${PORTAL_NEON_NAME:-}
+      PORTAL_NEON_EMAIL: ${PORTAL_NEON_EMAIL:-}
+      PORTAL_NEON_PASSWORD: ${PORTAL_NEON_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  test-runner:
+    profiles: ["test"]
+    image: naim145/byte-city-test-runner
+    ports:
+      - "127.0.0.1:12027:12027"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

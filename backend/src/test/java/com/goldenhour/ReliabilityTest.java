@@ -287,7 +287,8 @@ class ReliabilityTest {
         start("1s");
         post(bankJoined("R-1", 1, "BCB", "token-1"));
         post(started("R-1").put("ends_at", city.cityTime.plusMinutes(18).toString()));
-        ObjectNode message = message("R-1", 3, "MSG-1").put("transfer_ref", "TX-77");
+        ObjectNode message = message("R-1", 3, "MSG-1").put("transfer_ref", "TX-77")
+                .put("text", "someone stole my money by fraud");
         message.putObject("customer").put("id", "C-NB-77001").putArray("accounts").add("NB-77001");
         post(message);
 
@@ -296,7 +297,8 @@ class ReliabilityTest {
         app.close();
         start("1s");
         ObjectNode answer = event("R-1", 4, "ACTION_RESULT").put("action_id", idOf("ASK_CALLER"));
-        answer.putObject("result").put("status", "AVAILABLE").put("evidence_id", "ST-1").put("text", "made up");
+        answer.putObject("result").put("status", "AVAILABLE").put("evidence_id", "ST-1")
+                .put("text", "a man called me and asked for the code");
         post(answer);
 
         await(() -> count("actions WHERE type = 'REQUEST_FREEZE' AND action_id IS NOT NULL") == 1);
@@ -306,7 +308,9 @@ class ReliabilityTest {
         post(accepted);
         post(accepted);
 
-        await(() -> count("cases WHERE status = 'CLOSED' AND outcome = 'RECOVERED'") == 1);
+        // The timeline is written just after the case is closed.
+        await(() -> count("cases WHERE status = 'CLOSED' AND outcome = 'RECOVERED'") == 1
+                && count("case_steps WHERE kind = 'CLOSE'") == 1);
         assertEquals(List.of("ASK_CALLER", "REQUEST_FREEZE", "WATCH_ACCOUNT"), sentTypes());
         assertEquals(1, city.replies.size());
         assertEquals(1, city.closings.size());
@@ -364,7 +368,9 @@ class ReliabilityTest {
                 "--city.url=" + city.url(), "--city.key=test-key", "--city.retry-delay=10ms",
                 "--spring.datasource.url=" + SERVER + "goldenhour_test",
                 "--spring.datasource.password=" + PASSWORD,
-                "--engine.tick=100ms", "--engine.unknown-delay=" + unknownDelay);
+                "--engine.tick=100ms", "--engine.unknown-delay=" + unknownDelay,
+                // No test ever reaches a real model.
+                "--llm.gemini-key=", "--llm.backup-key=");
     }
 
     private URI url(String path) {
@@ -402,7 +408,7 @@ class ReliabilityTest {
     }
 
     private ObjectNode message(String runId, int n, String id) {
-        return event(runId, n, "MESSAGE").put("id", id).put("bank", "BCB").put("text", "made up");
+        return event(runId, n, "MESSAGE").put("id", id).put("bank", "BCB").put("text", "someone stole my money");
     }
 
     private void runStarted(String runId) {
@@ -410,12 +416,12 @@ class ReliabilityTest {
         post(started(runId));
     }
 
+    /** A case that only holds what the test plans: no message was routed to it, so it decides nothing itself. */
     private CaseRef caseFor(String runId, int n, String messageId) {
+        CaseRef ref = app.getBean(Cases.class).forMessage(city.url() + "|" + runId + "|1", messageId);
         post(message(runId, n, messageId));
-        String runKey = city.url() + "|" + runId + "|1";
-        await(() -> app.getBean(Cases.class).byMessage(runKey, messageId).isPresent()
-                && count("inbox_events WHERE processed_at IS NULL") == 0);
-        return app.getBean(Cases.class).byMessage(runKey, messageId).orElseThrow();
+        await(() -> count("inbox_events WHERE processed_at IS NULL") == 0);
+        return ref;
     }
 
     private ActionLog actions() {

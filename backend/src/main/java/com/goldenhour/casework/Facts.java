@@ -5,6 +5,7 @@ import com.goldenhour.decide.Ask;
 import com.goldenhour.decide.Outcome;
 import com.goldenhour.decide.TheftCase;
 import com.goldenhour.engine.Action;
+import com.goldenhour.explain.Language;
 import com.goldenhour.rules.RuleBook;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -19,13 +20,20 @@ import java.util.stream.Stream;
  */
 record Facts(TheftCase theft, Outcome outcome, RuleBook book, List<Action> actions, List<OwnFreeze> freezes,
              Set<Ask> answered, Set<String> unreachable, List<String> unreadRules, Long duplicateOf,
-             String firstMessage, OffsetDateTime endsAt, Map<String, String> owners) {
+             String firstMessage, OffsetDateTime endsAt, Language language, List<String> doubts,
+             List<String> others, boolean filesWaiting, Map<String, String> owners) {
 
+    /** firstMessage is whom we ask. others are messages from people who do not own the money. */
     Facts(TheftCase theft, Outcome outcome, RuleBook book, List<Action> actions, List<OwnFreeze> freezes,
-          Set<Ask> answered, Set<String> unreachable, List<String> unreadRules, Long duplicateOf,
-          String firstMessage, OffsetDateTime endsAt) {
-        this(theft, outcome, book, actions, freezes, answered, unreachable, unreadRules, duplicateOf,
-                firstMessage, endsAt, Map.of());
+          Set<Ask> answered, Set<String> unreachable, List<String> unreadRules, Long duplicateOf, String firstMessage,
+          OffsetDateTime endsAt) {
+        this(theft, outcome, book, actions, freezes, answered, unreachable, unreadRules, duplicateOf, firstMessage,
+                endsAt, Language.ENGLISH, List.of(), List.of(), false, Map.of());
+    }
+
+    /** Amounts and account details are only for a case where every caller owns the money. */
+    boolean tellDetails() {
+        return theft.ownerConfirmed() && others.isEmpty();
     }
 
     OffsetDateTime now() {
