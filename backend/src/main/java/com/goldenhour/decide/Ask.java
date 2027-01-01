@@ -1,0 +1,7 @@
+package com.goldenhour.decide;
+
+/** What ASK_CALLER can ask for. */
+public enum Ask {
+    TRANSACTION_ID, AMOUNT_AND_TIME, RECIPIENT, PAYMENT_PROOF, ONE_TIME_CODE, RECENT_ACTIVITY, POLICE_REPORT,
+    HOW_IT_HAPPENED, SOURCE_OF_MONEY
+}

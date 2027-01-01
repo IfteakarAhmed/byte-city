@@ -1,0 +1,116 @@
+package com.goldenhour.decide;
+
+import com.goldenhour.rules.CityTime;
+import com.goldenhour.rules.RuleBook;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.LongSummaryStatistics;
+
+/** Scores the holder of one account on the trail. */
+final class Scorer {
+    private static final String BUSINESS = "BUSINESS";
+    private static final String AGENT = "AGENT";
+
+    private final DecisionRules rules;
+    private final RuleBook book;
+
+    Scorer(DecisionRules rules, RuleBook book) {
+        this.rules = rules;
+        this.book = book;
+    }
+
+    Score score(Situation s) {
+        List<SignalKind> found = new ArrayList<>();
+        List<String> unsure = new ArrayList<>();
+        // An agent pays out all day (DW-M02 part 3), so money leaving fast says nothing about one.
+        boolean agent = realAgent(s);
+        boolean fastExit = !agent && s.leftFast() > rules.fastExitShare() * s.received();
+        boolean farAbove = farAboveUsual(s);
+
+        add(found, fastExit, SignalKind.FAST_EXIT);
+        add(found, s.otherVictim(), SignalKind.OTHER_VICTIM);
+        add(found, farAbove, SignalKind.FAR_ABOVE_USUAL);
+        add(found, s.paidByHigh(), SignalKind.PAID_BY_HIGH);
+        if (s.hop() == 1) {
+            aboutTheVictim(s, found, unsure);
+        }
+        add(found, s.firstTimeSenders() >= rules.firstTimeSenders() && !AGENT.equals(s.holder().type())
+                && !BUSINESS.equals(s.holder().type()), SignalKind.FIRST_TIME_SENDERS);
+        add(found, newAccount(s), SignalKind.NEW_ACCOUNT);
+        add(found, fastExit && (freshSim(s) || s.phoneOnTrail()), SignalKind.SIM_OR_PHONE_WITH_FAST_EXIT);
+        add(found, !farAbove && !fastExit && steadyBusiness(s), SignalKind.STEADY_BUSINESS);
+        add(found, agent, SignalKind.REAL_AGENT);
+        add(found, s.regularPattern(), SignalKind.REGULAR_PATTERN);
+
+        List<Signal> signals = found.stream().map(rules::signal).toList();
+        int points = signals.stream().mapToInt(Signal::points).sum();
+        return new Score(rules.level(points), points, signals, unsure);
+    }
+
+    /** These describe the first payment, so they say nothing about a holder further down the trail. */
+    private static void aboutTheVictim(Situation s, List<SignalKind> found, List<String> unsure) {
+        Boolean paid = s.dealing().paid();
+        if (paid == null) {
+            unsure.add("We could not see if the victim paid this account before");
+        } else {
+            found.add(paid ? SignalKind.PAID_BEFORE : SignalKind.NEVER_PAID_BEFORE);
+            if (paid && !s.dealing().directionKnown()) {
+                unsure.add("The two accounts dealt before, but we cannot see who paid whom");
+            }
+        }
+        if (s.largestInMonths() == null) {
+            unsure.add("We could not see the victim's earlier payments");
+        }
+        add(found, Boolean.TRUE.equals(s.largestInMonths()), SignalKind.LARGEST_IN_MONTHS);
+        if (s.fitsTrick() == null) {
+            unsure.add("The caller has not said how it happened");
+        }
+        add(found, Boolean.TRUE.equals(s.fitsTrick()), SignalKind.STORY_FITS_TRICK);
+    }
+
+    private static void add(List<SignalKind> found, boolean present, SignalKind kind) {
+        if (present) {
+            found.add(kind);
+        }
+    }
+
+    private boolean farAboveUsual(Situation s) {
+        List<Holder.Month> earlier = earlier(s);
+        long in = s.holder().in(CityTime.month(s.now()));
+        long best = earlier.stream().mapToLong(Holder.Month::in).max().orElse(0);
+        boolean aboveRange = book.usual(s.holder().bank(), s.holder().type(), s.toUniversity(), s.now())
+                .map(u -> in > u.monthlyIn() * rules.farAboveRange())
+                .orElse(!earlier.isEmpty());
+        return aboveRange && in > best * rules.farAboveOwnMonths();
+    }
+
+    private boolean steadyBusiness(Situation s) {
+        List<Holder.Month> earlier = earlier(s);
+        LongSummaryStatistics in = earlier.stream().mapToLong(Holder.Month::in).summaryStatistics();
+        return BUSINESS.equals(s.holder().type()) && earlier.size() >= rules.steadyMonths()
+                && in.getMin() > 0 && in.getMax() <= in.getMin() * rules.steadySpread();
+    }
+
+    private boolean realAgent(Situation s) {
+        List<Holder.Month> earlier = earlier(s);
+        long in = earlier.stream().mapToLong(Holder.Month::in).sum();
+        long out = earlier.stream().mapToLong(Holder.Month::out).sum();
+        return AGENT.equals(s.holder().type()) && earlier.size() >= rules.steadyMonths()
+                && earlier.stream().allMatch(m -> m.in() > 0 && m.out() > 0)
+                && Math.abs(in - out) <= in * rules.agentCommission();
+    }
+
+    private boolean newAccount(Situation s) {
+        boolean young = s.holder().opened().isAfter(CityTime.date(s.now()).minusDays(rules.newAccountDays()));
+        return young || earlier(s).stream().mapToInt(Holder.Month::count).sum() < rules.littleHistory();
+    }
+
+    private boolean freshSim(Situation s) {
+        return s.holder().simChangedWithin(Duration.ofHours(rules.simHours()), s.now());
+    }
+
+    private static List<Holder.Month> earlier(Situation s) {
+        return s.holder().before(CityTime.month(s.now()));
+    }
+}

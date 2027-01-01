@@ -2,6 +2,8 @@ server:
   address: 0.0.0.0
   port: 8080
 spring:
+  config:
+    import: classpath:decision.yml
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/goldenhour}
     username: ${DB_USER:goldenhour}

@@ -1,0 +1,362 @@
+package com.goldenhour.decide;
+
+import static com.goldenhour.TestCity.NIGHT;
+import static com.goldenhour.TestCity.VICTIM;
+import static com.goldenhour.TestCity.minute;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.goldenhour.TestCity;
+import com.goldenhour.TestRules;
+import com.goldenhour.decide.Decision.Action;
+import com.goldenhour.decide.FreezeState.Status;
+import com.goldenhour.rules.EvidenceKind;
+import com.goldenhour.rules.RuleBook;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class TheftDeciderTest {
+    private static final String MULE = "DW-3001";
+
+    private final RuleBook book = TestRules.book();
+    private final TheftDecider decider = new TheftDecider(TestRules.decisionRules(Map.of()));
+    private final TestCity city = new TestCity();
+
+    private Outcome decide() {
+        return decider.decide(city.theftCase(), book);
+    }
+
+    private Decision about(String account) {
+        List<Decision> found = decide().decisions().stream().filter(d -> account.equals(d.accountId())).toList();
+        assertEquals(1, found.size(), () -> "decisions about " + account + ": " + found);
+        return found.getFirst();
+    }
+
+    private static Set<SignalKind> signals(Decision d) {
+        return Set.copyOf(d.signals().stream().map(Signal::kind).toList());
+    }
+
+    private static FreezeState freeze(String id, String account, long amount, Status status, String ref, int from) {
+        return new FreezeState(id, account, amount, status, false, "DW-C11", true, Set.of(ref), minute(from), null);
+    }
+
+    @Test
+    void freezesEveryAccountOfTheExampleAndExplainsIt() {
+        city.account("NB-7001", "STUDENT", 0, 5_000, 6_000, 5_000).account(MULE, "STUDENT", 0, 5_000, 4_000, 6_000)
+                .account("OH-9001", "STUDENT", 0, 5_000, 5_000, 5_000).statement();
+        String stolen = city.steal(0, "NB-7001", 85_000);
+        city.pay(2, "NB-7001", MULE, 50_000);
+        city.pay(3, "NB-7001", "OH-9001", 33_000);
+        city.pay(5, MULE, "CASH", 20_000);
+
+        Outcome outcome = decide();
+
+        assertEquals(List.of(2_000L, 30_000L, 33_000L), outcome.decisions().stream().map(Decision::amount).toList());
+        assertTrue(outcome.decisions().stream().allMatch(d -> d.action() == Action.FREEZE && d.ready()));
+        assertTrue(outcome.toLookUp().isEmpty());
+        Decision first = about("NB-7001");
+        assertEquals(Level.HIGH, first.level());
+        assertEquals("NB-M03", first.documentId());
+        assertFalse(first.quote().isBlank());
+        assertEquals(List.of(stolen, "NB-7001", "ST-1"), first.evidence());
+        assertEquals(first.score(), first.signals().stream().mapToInt(Signal::points).sum());
+        assertTrue(signals(first).contains(SignalKind.FAST_EXIT));
+    }
+
+    @Test
+    void theSameFactsGiveTheSameDecision() {
+        city.account(MULE, "PERSONAL", 500, 9_000, 9_000, 9_000);
+        city.steal(0, MULE, 40_000);
+        city.pay(2, MULE, "CASH", 30_000);
+        TheftCase facts = city.theftCase();
+        assertEquals(decider.decide(facts, book), decider.decide(facts, book));
+    }
+
+    @Test
+    void anHonestShopThatSoldAPhoneIsProtected() {
+        city.account("NB-7001", "STUDENT", 0, 5_000, 6_000, 5_000)
+                .account("OH-8001", "BUSINESS", 60_000, 300_000, 280_000, 320_000);
+        city.steal(0, "NB-7001", 60_000);
+        city.pay(4, "NB-7001", "OH-8001", 45_000);
+
+        Decision shop = about("OH-8001");
+
+        assertEquals(Action.PROTECT, shop.action());
+        assertEquals(Level.LOW, shop.level());
+        assertTrue(signals(shop).containsAll(Set.of(SignalKind.PAID_BY_HIGH, SignalKind.STEADY_BUSINESS)));
+    }
+
+    @Test
+    void anAgentWhoPaysOutTheCashIsProtectedAndNotFollowed() {
+        city.account("NB-7001", "STUDENT", 0, 5_000, 6_000, 5_000)
+                .account("DW-8002", "AGENT", 20_000, 60_000, 62_000, 58_000)
+                .account("OH-9001", "PERSONAL", 0, 20_000, 20_000, 20_000);
+        city.steal(0, "NB-7001", 45_000);
+        city.pay(3, "NB-7001", "DW-8002", 40_000);
+        city.pay(4, "DW-8002", "CASH", 9_000);
+        city.pay(6, "DW-8002", "OH-9001", 30_000);
+
+        Decision agent = about("DW-8002");
+
+        assertEquals(Action.PROTECT, agent.action());
+        assertTrue(signals(agent).contains(SignalKind.REAL_AGENT));
+        assertFalse(signals(agent).contains(SignalKind.FAST_EXIT));
+        assertTrue(decide().decisions().stream().noneMatch(d -> "OH-9001".equals(d.accountId())));
+    }
+
+    @Test
+    void anAgentAccountWithoutARealAgentsHistoryGetsNoProtection() {
+        city.account("DW-8002", "AGENT", 0, 1_000).statement();
+        city.steal(0, "DW-8002", 40_000);
+        city.pay(3, "DW-8002", "CASH", 30_000);
+
+        assertEquals(Level.HIGH, about("DW-8002").level());
+    }
+
+    @Test
+    void aLiarCannotFreezeAnHonestSellerWhoKeepsTheMoney() {
+        city.account("NB-8003", "PERSONAL", 12_000, 30_000, 25_000, 28_000).statement();
+        city.steal(0, "NB-8003", 22_000);
+        city.now(40);
+
+        Decision seller = about("NB-8003");
+
+        assertEquals(Level.MEDIUM, seller.level());
+        assertEquals(Action.WATCH, seller.action());
+    }
+
+    @Test
+    void mediumFreezesWhenTheMoneyStartsToLeaveButOnlyForAConfirmedOwner() {
+        city.account("NB-8003", "PERSONAL", 0, 30_000, 25_000, 28_000).statement();
+        city.steal(0, "NB-8003", 22_000);
+        city.pay(5, "NB-8003", "CASH", 4_000);
+
+        assertEquals(Level.MEDIUM, about("NB-8003").level());
+        assertEquals(Action.FREEZE, about("NB-8003").action());
+        assertEquals(18_000, about("NB-8003").amount());
+        city.ownerNotConfirmed();
+        assertEquals(Action.WATCH, about("NB-8003").action());
+    }
+
+    @Test
+    void aSoldOldAccountWithFastExitIsCaught() {
+        city.account("BC-7002", "SALARY", 300, 50_000, 50_000, 50_000).opened("BC-7002", LocalDate.of(2018, 3, 1))
+                .simChanged("BC-7002", NIGHT.minusHours(60));
+        city.steal(0, "BC-7002", 30_000);
+        city.pay(9, "BC-7002", "CASH", 28_000);
+
+        Decision sold = about("BC-7002");
+
+        assertEquals(Level.HIGH, sold.level());
+        assertEquals(Action.FREEZE, sold.action());
+        assertEquals(2_000, sold.amount());
+        assertTrue(signals(sold).containsAll(Set.of(SignalKind.FAST_EXIT, SignalKind.SIM_OR_PHONE_WITH_FAST_EXIT)));
+    }
+
+    @Test
+    void aFreshSimOrASharedPhoneAloneIsNoSign() {
+        city.account("BC-7002", "SALARY", 300, 50_000, 50_000, 50_000).simChanged("BC-7002", NIGHT.minusHours(5))
+                .samePhone("BC-7002", MULE);
+        city.steal(0, "BC-7002", 30_000);
+
+        assertFalse(signals(about("BC-7002")).contains(SignalKind.SIM_OR_PHONE_WITH_FAST_EXIT));
+    }
+
+    @Test
+    void dealtBeforeHelpsTheHolderOnHopOne() {
+        city.unconnected("BCB").unconnected("SKY").account("SK-4001", "PERSONAL", 0, 30_000, 30_000, 30_000);
+        city.pay(NIGHT.minusMonths(1), VICTIM, "SK-4001", 7_000);
+        city.steal(0, "SK-4001", 20_000);
+
+        Decision d = about("SK-4001");
+
+        assertTrue(signals(d).contains(SignalKind.PAID_BEFORE));
+        assertEquals(Action.PROTECT, d.action());
+        assertTrue(d.unsure().stream().anyMatch(u -> u.contains("who paid whom")));
+    }
+
+    @Test
+    void dealtBeforeBetweenTwoSuspectsProvesNothing() {
+        city.unconnected("SKY").account("NB-7001", "STUDENT", 0, 5_000, 6_000, 5_000)
+                .account("SK-4001", "STUDENT", 0, 5_000, 5_000, 5_000);
+        city.pay(NIGHT.minusMonths(1), "NB-7001", "SK-4001", 7_000);
+        city.steal(0, "NB-7001", 60_000);
+        city.pay(2, "NB-7001", "SK-4001", 55_000);
+
+        Decision second = about("SK-4001");
+
+        assertFalse(signals(second).contains(SignalKind.PAID_BEFORE));
+        assertEquals(Level.HIGH, second.level());
+    }
+
+    @Test
+    void twoTheftsInOneNightDoNotMakeTheThiefAnOldFriend() {
+        city.unconnected("BCB").unconnected("SKY").account("SK-4001", "PERSONAL", 0, 30_000, 30_000, 30_000);
+        city.steal(0, "SK-4001", 20_000);
+        city.steal(3, "SK-4001", 20_000);
+
+        assertTrue(signals(about("SK-4001")).contains(SignalKind.NEVER_PAID_BEFORE));
+    }
+
+    @Test
+    void theVictimsOwnLedgerBeatsTheDealtBeforeFlag() {
+        city.unconnected("SKY").account("SK-4001", "PERSONAL", 0, 30_000, 30_000, 30_000);
+        city.pay(NIGHT.minusMonths(1), "SK-4001", VICTIM, 50);
+        city.steal(0, "SK-4001", 20_000);
+
+        assertTrue(signals(about("SK-4001")).contains(SignalKind.NEVER_PAID_BEFORE));
+    }
+
+    @Test
+    void twoVictimsOfOneMuleGetTheirOwnMoneyEach() {
+        TestCity first = twoVictims();
+        String a = first.steal(0, MULE, 40_000);
+        String b = first.pay(5, "OH-9100", MULE, 30_000);
+        first.reportedBy("C-of-OH-9100", b, MULE);
+        TestCity second = twoVictims();
+        second.pay(0, VICTIM, MULE, 40_000);
+        second.steal(5, "OH-9100", MULE, 30_000);
+        second.reportedBy("C-of-" + VICTIM, a, MULE);
+
+        Decision one = only(first.now(8));
+        Decision two = only(second.now(8));
+
+        assertTrue(signals(one).contains(SignalKind.OTHER_VICTIM));
+        assertEquals(List.of(Action.FREEZE, Action.FREEZE), List.of(one.action(), two.action()));
+        assertEquals(List.of(40_000L, 30_000L), List.of(one.amount(), two.amount()));
+    }
+
+    private static TestCity twoVictims() {
+        return new TestCity().account(MULE, "PERSONAL", 0, 20_000, 20_000, 20_000)
+                .account("OH-9100", "SALARY", 200_000, 40_000, 40_000, 40_000);
+    }
+
+    private Decision only(TestCity other) {
+        return decider.decide(other.theftCase(), book).decisions().getFirst();
+    }
+
+    @Test
+    void theSameVictimOrTheHolderIsNoIndependentVictim() {
+        city.account(MULE, "PERSONAL", 0, 20_000, 20_000, 20_000);
+        city.steal(0, MULE, 40_000);
+        city.reportedBy("C-of-" + VICTIM, "TX-OTHER", MULE).reportedBy("C-of-" + MULE, "TX-OTHER2", MULE);
+
+        assertFalse(signals(about(MULE)).contains(SignalKind.OTHER_VICTIM));
+    }
+
+    @Test
+    void doelGetsSeveralRequestsAndBcbWaitsForTheApproval() {
+        city.account(MULE, "STUDENT", 0, 5_000, 5_000, 5_000).account("BC-7002", "STUDENT", 0, 5_000, 5_000, 5_000);
+        city.steal(0, MULE, 120_000);
+        city.steal(1, "BC-7002", 100_001);
+
+        assertEquals(List.of(50_000L, 50_000L, 20_000L), about(MULE).requests());
+        assertEquals(List.of(EvidenceKind.APPROVAL), about("BC-7002").missing());
+        assertFalse(about("BC-7002").ready());
+        city.holding("AP-7", EvidenceKind.APPROVAL, "BC-7002", 100_001L);
+        assertTrue(about("BC-7002").ready());
+    }
+
+    @Test
+    void aTemporaryNeonFreezeAsksForThePoliceReportAtOnce() {
+        city.account("NB-7001", "STUDENT", 0, 5_000, 6_000, 5_000).story(Story.Kind.THEFT, null);
+        city.steal(0, "NB-7001", 60_000);
+        city.pay(1, "NB-7001", "CASH", 34_000);
+
+        Decision d = about("NB-7001");
+
+        assertEquals("NB-C14", d.documentId());
+        assertEquals(List.of(EvidenceKind.STATEMENT), d.missing());
+        assertEquals(List.of(Ask.HOW_IT_HAPPENED, Ask.POLICE_REPORT), d.ask());
+    }
+
+    @Test
+    void neverFreezesMoreThanTheUnfrozenBalanceOrTwice() {
+        city.account(MULE, "STUDENT", 0, 5_000, 5_000, 5_000);
+        String ref = city.steal(0, MULE, 90_000);
+        city.now(10);
+        city.freeze(new FreezeState("FZ-OLD", MULE, 15_000, Status.ACTIVE, false, null, false, Set.of(), null, null));
+        assertEquals(75_000, about(MULE).amount());
+        assertTrue(about(MULE).unsure().stream().anyMatch(u -> u.contains("unfrozen balance")));
+
+        city.freeze(new FreezeState(null, MULE, 50_000, Status.REQUESTED, false, "DW-C11", true, Set.of(ref), null, null));
+        assertEquals(List.of(25_000L), about(MULE).requests());
+
+        city.freeze(freeze("FZ-2", MULE, 25_000, Status.STARTING, ref, 9));
+        assertEquals(Action.KEEP, about(MULE).action());
+    }
+
+    @Test
+    void aLapsedFreezeIsAskedForAgain() {
+        city.account(MULE, "STUDENT", 0, 5_000, 5_000, 5_000);
+        String ref = city.steal(0, MULE, 40_000);
+        city.now(50).freeze(new FreezeState("FZ-1", MULE, 40_000, Status.LAPSED, true, "DW-C11", true, Set.of(ref),
+                minute(5), minute(35)));
+        assertEquals(40_000, about(MULE).amount());
+        assertEquals(Action.FREEZE, about(MULE).action());
+    }
+
+    @Test
+    void newFactsThatClearTheHolderLiftOurFreeze() {
+        city.account(MULE, "BUSINESS", 0, 300_000, 280_000, 320_000).statement();
+        String ref = city.steal(0, MULE, 40_000);
+        city.now(10).freeze(freeze("FZ-1", MULE, 40_000, Status.ACTIVE, ref, 6));
+
+        Decision d = about(MULE);
+
+        assertEquals(Action.RELEASE, d.action());
+        assertEquals("FZ-1", d.freezeId());
+        assertEquals("DW-M02", d.documentId());
+        assertTrue(d.ready());
+    }
+
+    @Test
+    void aWrongNumberOrAQuarrelIsNotATheft() {
+        city.account(MULE, "STUDENT", 0, 5_000, 5_000, 5_000).statement();
+        String ref = city.steal(0, MULE, 40_000);
+        city.story(Story.Kind.DISPUTE, false);
+        assertEquals(List.of(Action.REJECT), decide().decisions().stream().map(Decision::action).toList());
+
+        city.story(Story.Kind.WRONG_NUMBER, false).freeze(freeze("FZ-1", MULE, 40_000, Status.ACTIVE, ref, 6));
+        assertEquals(List.of(Action.REJECT, Action.RELEASE), decide().decisions().stream().map(Decision::action).toList());
+    }
+
+    @Test
+    void asksWhenTheTransferIsNotInTheRecords() {
+        Decision d = decider.decide(city.theftCase(), book).decisions().getFirst();
+        assertEquals(Action.ASK, d.action());
+        assertTrue(d.ask().contains(Ask.TRANSACTION_ID));
+    }
+
+    @Test
+    void forgivesOneWrongDetailAndUsesTheAmountInTheRecords() {
+        city.account(MULE, "STUDENT", 0, 5_000, 5_000, 5_000);
+        city.steal(0, MULE, 40_000);
+        city.claims(new Claim(90_000L, minute(10), VICTIM, MULE));
+        assertEquals(40_000, about(MULE).amount());
+        assertTrue(about(MULE).unsure().stream().anyMatch(u -> u.contains("90000")));
+
+        city.claims(new Claim(90_000L, minute(10), VICTIM, "OH-1111"));
+        assertEquals(Action.ASK, decide().decisions().getFirst().action());
+        city.claims(new Claim(40_000L, minute(0), "NB-2222", MULE));
+        assertEquals(Action.ASK, decide().decisions().getFirst().action());
+    }
+
+    @Test
+    void asksForTheLookUpsThatAreStillMissing() {
+        city.steal(0, MULE, 40_000);
+        Outcome outcome = decide();
+        assertEquals(Set.of(MULE), outcome.toLookUp());
+        assertTrue(outcome.decisions().isEmpty());
+    }
+
+    @Test
+    void everySignalNeedsPointsInTheConfiguration() {
+        DecisionRules rules = TestRules.decisionRules(Map.of());
+        assertEquals(Set.of(SignalKind.values()), rules.points().keySet());
+    }
+}
