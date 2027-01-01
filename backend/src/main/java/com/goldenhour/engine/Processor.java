@@ -17,9 +17,11 @@ class Processor {
     private final CityClient city;
     private final CaseRunner runner;
     private final JdbcClient db;
+    private final MessageIntake intake;
 
     Processor(Cases cases, ActionLog actions, Runs runs, CityClient city, CaseRunner runner,
-              JdbcClient db) {
+              JdbcClient db, MessageIntake intake) {
+        this.intake = intake;
         this.cases = cases;
         this.actions = actions;
         this.runs = runs;
@@ -30,7 +32,7 @@ class Processor {
 
     void process(String runKey, String kind, JsonNode event) {
         switch (kind) {
-            case "MESSAGE" -> runner.run(cases.forMessage(runKey, event.path("id").asText()));
+            case "MESSAGE" -> run(intake.receive(runKey, event));
             case "ACTION_RESULT" -> actionResult(runKey, event);
             case "CALLER_UPDATE" -> run(cases.byMessage(runKey, event.path("message_id").asText()));
             case "TRANSFER_SEEN" -> run(cases.byActionId(runKey, event.path("action_id").asText()));

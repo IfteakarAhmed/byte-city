@@ -64,7 +64,8 @@ final class Report {
         }
         Trace trace = f.outcome().trace();
         if (trace.loss() == 0) {
-            return "The bank records show no transfer that fits this report, so we did nothing.";
+            String nothing = "The bank records show no transfer that fits this report, so we did nothing.";
+            return f.doubts().isEmpty() ? nothing : nothing + " " + String.join(". ", f.doubts()) + ".";
         }
         StringBuilder out = new StringBuilder();
         out.append(Words.tk(trace.loss())).append(" was reported stolen. ").append(Words.tk(Closer.saved(f)))
@@ -87,7 +88,8 @@ final class Report {
                         .append(" was held, but the freeze could not be confirmed, so it will not last.\n");
             }
         }
-        List<String> unsure = decisions.stream().flatMap(d -> d.unsure().stream()).distinct().toList();
+        List<String> unsure = java.util.stream.Stream.concat(decisions.stream().flatMap(d -> d.unsure().stream()),
+                f.doubts().stream()).distinct().toList();
         if (!unsure.isEmpty()) {
             out.append("What we were unsure about: ").append(String.join("; ", unsure)).append('.');
         }

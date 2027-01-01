@@ -47,6 +47,14 @@ class Sender {
         }
     }
 
+    /** A message that joined a case the city already knows is added to it, even when nothing else is due. */
+    void shareMessages(Run run, CaseRef ref) {
+        String cityCaseId = cases.get(ref).cityCaseId();
+        if (cityCaseId != null) {
+            addNewMessages(run, ref, cityCaseId);
+        }
+    }
+
     /** A reply has no idempotency key. Telling a caller twice is better than never, so it is sent again. */
     void sendReplies(Run run, CaseRef ref) {
         for (Cases.Reply reply : cases.repliesToSend(ref)) {
@@ -100,7 +108,7 @@ class Sender {
         }
     }
 
-    private static boolean retryLater(ErrorCode code) {
+    static boolean retryLater(ErrorCode code) {
         return code == ErrorCode.BANK_UNAVAILABLE || code == ErrorCode.SLOW_DOWN
                 || code == ErrorCode.RUN_NOT_STARTED || code == ErrorCode.WRONG_KEY;
     }

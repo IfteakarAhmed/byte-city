@@ -86,6 +86,7 @@ public class CaseRunner {
             plan.notes().forEach(note -> cases.planReply(ref, note));
             sender.sendDue(run, ref);
             sender.sendReplies(run, ref);
+            sender.shareMessages(run, ref);
             plan.closing().ifPresent(closing -> sender.close(run, ref, closing));
             cases.markEvaluated(ref);
         } catch (CityException e) {

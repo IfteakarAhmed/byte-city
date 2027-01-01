@@ -42,6 +42,30 @@ class CaseStore {
         }
     }
 
+    /** THEFT or RELEASE. Null for a case that no message was routed to yet. */
+    String type(CaseRef ref) {
+        return db.sql("SELECT type FROM cases WHERE run_key = ? AND id = ?").params(ref.runKey(), ref.caseId())
+                .query((rs, i) -> rs.getString(1)).list().stream().filter(t -> t != null).findFirst().orElse(null);
+    }
+
+    void setType(CaseRef ref, String type) {
+        db.sql("UPDATE cases SET type = ? WHERE run_key = ? AND id = ?").params(type, ref.runKey(), ref.caseId())
+                .update();
+    }
+
+    /** Transfers reported stolen in any theft case of this run that we did not reject. */
+    Set<String> stolenRefs(String runKey) {
+        return new HashSet<>(db.sql("""
+                        SELECT t.ref FROM case_thefts t JOIN cases c ON c.id = t.case_id
+                        WHERE t.run_key = ? AND (c.outcome IS NULL OR c.outcome NOT IN ('REJECTED', 'DUPLICATE'))""")
+                .param(runKey).query(String.class).list());
+    }
+
+    Set<String> suspects(String runKey) {
+        return new HashSet<>(db.sql("SELECT account_id FROM case_accounts WHERE run_key = ? AND role = 'SUSPECT'")
+                .param(runKey).query(String.class).list());
+    }
+
     List<JsonNode> messages(CaseRef ref) {
         return json("""
                 SELECT e.payload FROM inbox_events e JOIN case_messages m
@@ -82,6 +106,12 @@ class CaseStore {
         }
     }
 
+    /** What intake found. The case's first look fills in who the victim is. */
+    void saveNewThefts(CaseRef ref, List<SavedTheft> thefts, String victimId) {
+        List<String> known = thefts(ref).stream().map(t -> t.theft().ref()).toList();
+        saveThefts(ref, thefts.stream().filter(t -> !known.contains(t.theft().ref())).toList(), victimId);
+    }
+
     /** An earlier case of this run with one of the same transfers, or null. */
     Long duplicateOf(CaseRef ref) {
         return db.sql("""
@@ -89,7 +119,7 @@ class CaseStore {
                         JOIN case_thefts mine ON mine.run_key = o.run_key AND mine.ref = o.ref
                         JOIN cases c ON c.id = o.case_id
                         WHERE mine.run_key = ? AND mine.case_id = ? AND o.case_id < mine.case_id
-                          AND c.outcome IS DISTINCT FROM 'DUPLICATE'""")
+                          AND (c.outcome IS NULL OR c.outcome NOT IN ('REJECTED', 'DUPLICATE'))""")
                 .params(ref.runKey(), ref.caseId()).query((rs, i) -> rs.getObject(1, Long.class)).list().getFirst();
     }
 
@@ -140,11 +170,6 @@ class CaseStore {
         db.sql("UPDATE freezes SET ends_at = ? WHERE run_key = ? AND freeze_id = ? AND ends_at IS DISTINCT FROM ?")
                 .params(endsAt, ref.runKey(), row.freezeId(), endsAt).update();
         return endsAt;
-    }
-
-    Set<String> matchingFiles(String runKey) {
-        return new HashSet<>(db.sql("SELECT file_id FROM files_read WHERE run_key = ? AND result ->> 'result' = 'MATCH'")
-                .param(runKey).query(String.class).list());
     }
 
     private static FreezeRow freeze(ResultSet rs, int i) throws SQLException {

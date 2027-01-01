@@ -53,12 +53,20 @@ class Journal {
     /** A decision is written when it differs from the last one about the same account. */
     void decisions(CaseRef ref, Facts f, List<Decision> decisions) {
         for (Decision d : decisions) {
-            tx.executeWithoutResult(status -> decision(ref, f, d));
+            String bank = d.accountId() == null ? null : bank(f, d.accountId());
+            List<String> doubts = new java.util.ArrayList<>(f.doubts());
+            if (d.documentId() != null && f.unreadRules().contains(d.documentId())) {
+                doubts.add("Nobody has read " + d.documentId() + " yet, so we assume the limits of the rule it replaced");
+            }
+            decision(ref, f.now(), bank, d, doubts);
         }
     }
 
-    private void decision(CaseRef ref, Facts f, Decision d) {
-        String bank = d.accountId() == null ? null : bank(f, d.accountId());
+    void decision(CaseRef ref, OffsetDateTime now, String bank, Decision d, List<String> doubts) {
+        tx.executeWithoutResult(status -> save(ref, now, bank, d, doubts));
+    }
+
+    private void save(CaseRef ref, OffsetDateTime now, String bank, Decision d, List<String> doubts) {
         String title = Report.title(d, bank);
         Last last = db.sql("""
                         SELECT d.id, d.action, d.amount, d.level, d.score, d.document_id, s.title
@@ -67,9 +75,7 @@ class Journal {
                         ORDER BY d.id DESC LIMIT 1""")
                 .params(Arrays.asList(ref.runKey(), ref.caseId(), d.accountId())).query(Last.class).optional().orElse(null);
         List<String> unsure = new java.util.ArrayList<>(d.unsure());
-        if (d.documentId() != null && f.unreadRules().contains(d.documentId())) {
-            unsure.add("Nobody has read " + d.documentId() + " yet, so we assume the limits of the rule it replaced");
-        }
+        unsure.addAll(doubts);
         if (last != null && same(last, d, title)) {
             db.sql("UPDATE decisions SET evidence = ?::jsonb, unsure = ?::jsonb WHERE id = ?")
                     .params(json(d.evidence()), json(unsure), last.id()).update();
@@ -78,14 +84,14 @@ class Journal {
         long step = db.sql("""
                         INSERT INTO case_steps (run_key, case_id, at, kind, title, result, state)
                         VALUES (?, ?, ?, 'DECISION', ?, ?, 'DONE') RETURNING id""")
-                .params(ref.runKey(), ref.caseId(), f.now(), title, Report.reason(d)).query(Long.class).single();
+                .params(ref.runKey(), ref.caseId(), now, title, Report.reason(d)).query(Long.class).single();
         db.sql("""
                         INSERT INTO decisions (run_key, case_id, step_id, action, account_id, amount, level, score, signals,
                                                document_id, quote, evidence, unsure, decided_at)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?::jsonb, ?::jsonb, ?)""")
                 .params(Arrays.asList(ref.runKey(), ref.caseId(), step, d.action().name(), d.accountId(), d.amount(),
                         d.level() == null ? null : d.level().name(), d.score(), json(d.signals()), d.documentId(), d.quote(),
-                        json(d.evidence()), json(unsure), f.now())).update();
+                        json(d.evidence()), json(unsure), now)).update();
     }
 
     private static boolean same(Last last, Decision d, String title) {
@@ -135,7 +141,7 @@ class Journal {
     void status(CaseRef ref, Facts f, List<Intent> missing) {
         boolean acting = missing.stream().anyMatch(i -> ACTING.contains(i.action().type()))
                 || f.actions().stream().anyMatch(a -> a.open() && ACTING.contains(a.type()));
-        db.sql("UPDATE cases SET type = 'THEFT', status = ? WHERE run_key = ? AND id = ?")
+        db.sql("UPDATE cases SET status = ? WHERE run_key = ? AND id = ?")
                 .params(acting ? "ACTING" : "WAITING", ref.runKey(), ref.caseId()).update();
     }
 
@@ -306,6 +312,8 @@ class Journal {
             case "PARTIAL" -> "Part of the stolen money is frozen";
             case "LOST" -> "None of the stolen money could be saved";
             case "DUPLICATE" -> "Another case already covers this payment";
+            case "RELEASED" -> "The hold was released";
+            case "RELEASE_REFUSED" -> "The money stays on hold";
             default -> "The records do not show enough to act on this report";
         };
     }
