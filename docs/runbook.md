@@ -12,7 +12,7 @@ Railway automatically detects the root `Dockerfile` on `main`. Because Railway d
 -Xms64m -Xmx224m -XX:MaxMetaspaceSize=112m -Xss256k -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError
 ```
 
-Combined with `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=10` and `SERVER_TOMCAT_THREADS_MAX=32`, the app runs around ~220 MB RSS under a hard 512 MB limit (no swap) and keeps Postgres well under 512 MB.
+Combined with `SERVER_TOMCAT_THREADS_MAX=32`, the app ran at about 220 MB RSS under a hard 512 MB limit (no swap). That was measured with a database pool of 10. The pool is now the 40 from `application.yml`: every running case holds one connection for its lock while its work uses others, so a small pool can block the workers. Do not override it, and watch the memory graph after the first deploy.
 
 ### Exact dashboard setup
 
@@ -46,11 +46,10 @@ Combined with `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=10` and `SERVER_TOMCAT
 | `DB_URL` | `jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}` | Railway Postgres private network reference variables |
 | `DB_USER` | `${{Postgres.PGUSER}}` | Railway Postgres reference variable |
 | `DB_PASSWORD` | `${{Postgres.PGPASSWORD}}` | Railway Postgres reference variable |
-| `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` | `10` | Overrides default `40` so app + Postgres fit in 0.5 GB RAM |
 | `SERVER_TOMCAT_THREADS_MAX` | `32` | Caps Tomcat worker threads (and thread stacks) on 2 vCPU / 0.5 GB |
 | `CITY_URL` | `<evaluator-or-city-base-url>` | Evaluator base URL from organizers (no trailing slash) |
 | `CITY_KEY` | `<city-bearer-key>` | Evaluator bearer key from organizers |
-| `GEMINI_API_KEY` | `<gemini-api-key>` | Google AI Studio key (billing enabled) |
+| `GEMINI_API_KEY` | `<gemini-api-key>` | Google AI Studio key |
 | `GEMINI_MODEL` | `<primary-model>` | Same value as local `.env` (e.g. `gemini-3.1-flash-lite` or `gemini-helium`; blank skips) |
 | `GEMINI_FALLBACK_MODEL` | `<fallback-model>` | Same value as local `.env` (optional) |
 | `GEMINI_PDF_MODEL` | `<pdf-model>` | Same value as local `.env` (optional) |

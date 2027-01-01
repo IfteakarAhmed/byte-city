@@ -42,7 +42,7 @@ Railway builds the root `Dockerfile` from `main` (multi-stage build: Vite compil
 
 1. In the Railway dashboard, add a **PostgreSQL** service and a **GitHub Repo** service pointing to `main`.
 2. On the app service **Variables** tab, configure:
-   - Runtime & DB: `PORT=8080`, `SERVER_PORT=${{PORT}}`, `DB_URL`, `DB_USER`, `DB_PASSWORD` (referencing the Railway Postgres service), `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=10`, `SERVER_TOMCAT_THREADS_MAX=32`.
+   - Runtime & DB: `PORT=8080`, `SERVER_PORT=${{PORT}}`, `DB_URL`, `DB_USER`, `DB_PASSWORD` (referencing the Railway Postgres service), `SERVER_TOMCAT_THREADS_MAX=32`.
    - City API: `CITY_URL`, `CITY_KEY`.
    - LLM chain: `GEMINI_API_KEY`, `GEMINI_MODEL`, optional `GEMINI_FALLBACK_MODEL`, `GEMINI_PDF_MODEL`, `BACKUP_LLM_API_KEY`, `BACKUP_LLM_MODEL`.
    - Portal seed users: `PORTAL_ADMIN_EMAIL`, `PORTAL_ADMIN_PASSWORD`, `PORTAL_BCB_EMAIL`, `PORTAL_BCB_PASSWORD`, `PORTAL_NEON_EMAIL`, `PORTAL_NEON_PASSWORD` (optional `*_NAME`).
@@ -68,11 +68,13 @@ Railway builds the root `Dockerfile` from `main` (multi-stage build: Vite compil
 
 | Choice we made | Option we rejected | Why |
 |---|---|---|
-| **LLM reads, code decides** (`understand/` extracts claims; pure `trace/`, `decide/`, `rules/` decide) | LLM tool-calling agent | Faster, cheaper, repeatable, explainable, and immune to prompt injection inside customer messages, PDFs, or rule text. |
+| **LLM reads, code decides** (`understand/` extracts claims; pure `trace/`, `decide/`, `rules/` decide) | LLM tool-calling agent | Faster, cheaper, repeatable and explainable. It also limits what an order hidden in a message or a file can do: the model can only fill in a fixed JSON form, and no model is called in `trace`, `decide` or `rules`. A freeze still needs a transfer in the bank records, the score of the holder and a rule in force; a release still needs the identity check and matching records. Hidden orders can still cause a wrong reading, see Known limits. |
+| **Medium accounts: freeze on a sign in the holder's own records, otherwise watch** (`Outcome.mayHold`, used for the first freeze and every renewal) | Always wait until money leaves, or freeze every Medium account | A freeze takes about 6 city minutes, so waiting loses against a holder who takes everything out at once, and City Notice 2 part 3 says a freeze can be undone. Freezing every Medium account would hit honest sellers, so we need a confirmed owner, a story that fits a trick, nothing that speaks for the holder, and at least one sign in its own records. Details: [PLAN.md](PLAN.md) section 5. |
+| **A second model before we turn a caller away** (`MessageReading.stopsUs`) | Trust one reading, or read everything twice | Readings vary. When the first reading would stop us from acting and the fallback model disagrees, we ask the caller. A clear theft is read once. |
 | **Re-evaluate from saved facts** (`CaseWork.evaluate` reads Postgres on every event, timer, and restart; no case state in memory) | In-memory per-case state machine | A crash or restart is just another evaluation pass; duplicate events change nothing. |
 | **PostgreSQL for storage, queue, and locks** (`inbox_events` with `SKIP LOCKED`, `pg_advisory_lock` per case, DB-backed sessions) | Kafka, Redis, or a vector database | One stateful dependency to operate, simple transactions, and fits inside a 512 MB Railway container. |
 | **LIFO money stack tracing + point scoring** (`Tracer`, `Scorer`, `decision.yml`) | Freezing whole balances, FIFO tracing, or an ML classifier | Freezing whole balances locks innocent funds and breaks bank rules; thieves move new money out first (LIFO); fixed rules and points are auditable without labelled training data. |
-| **Save-before-send with unique `intent_key` and reused `Idempotency-Key`** (`ActionLog`, `Sender`, `Recovery`) | Sending bank requests directly from `/events` | `/events` returns `200` well under 5 seconds; `503` retries safely and `504`/crashes check the city before resending so nothing is frozen twice. |
+| **Save-before-send with unique `intent_key` and reused `Idempotency-Key`** (`ActionLog`, `Sender`, `Recovery`) | Sending bank requests directly from `/events` | `/events` returns `200` well under 5 seconds; `503` retries safely and `504`/crashes check the city before resending so nothing is frozen twice. A request that the bank has but did not answer is looked up again every city minute. |
 | **Static rule library + validated `RULE_CHANGE` reader** (`library/` + `RuleCardReader`) | Unchecked LLM rule summaries or vector RAG | Code verifies issuer authority (`BCB`, `DOEL`, `NEON`, `OHB`, `SKY`, `CITY`), verbatim quotes, and every number (including Bangla digits) before saving `run_rules.card`. |
 
 ---
@@ -83,7 +85,8 @@ Railway builds the root `Dockerfile` from `main` (multi-stage build: Vite compil
 
 | Purpose (`llm_calls.purpose`) | Component | What it does | Fallback if no model answers |
 |---|---|---|---|
-| `READ_MESSAGE` | `MessageReader` | Extracts intent, language, payment claims, and relevant document IDs from Bangla, Banglish, or English messages | `KeywordReader` (regex + `transfer_ref`) |
+| `READ_MESSAGE` | `MessageReader` | Extracts intent, language, payment claims, the name of the person a relative writes about, and relevant document IDs from Bangla, Banglish, or English messages | `KeywordReader` (regex + `transfer_ref`) |
+| `SECOND_READING` | `MessageReader` | One call to the fallback model, only when the first reading would stop us from acting (mistaken transfer, dispute, spam, unclear, or a question that names money) | The first reading stands |
 | `READ_PDF` | `DocumentReader` | Extracts document type, transaction IDs, amounts, accounts, and prompt-injection flag once per attachment | File marked unread; recorded as a doubt |
 | `READ_SOURCE`, `READ_ACTIVITY` | `AnswerReader` | Parses caller answers to `SOURCE_OF_MONEY` and `RECENT_ACTIVITY` during release checks | Regex extraction of account IDs and amounts |
 | `READ_RULE` | `RuleCardReader` | Extracts `FREEZE`/`CONFIRM`/`RELEASE` cards from a `RULE_CHANGE` text or PDF document; code validates issuer, verbatim quote, and numbers before saving | Keeps previous rule limits under the new ID + `"Nobody has read ... yet"` doubt |
@@ -113,7 +116,7 @@ Every model call is priced in `LlmStore` from actual input/output token counts u
 | `gemini-helium` | 1.50 | 7.50 |
 | `claude-haiku-5-5` | 0.10 | 0.50 |
 
-- A standard theft case with no PDF makes **1 LLM call** (`READ_MESSAGE`); an attached PDF adds **1 cached `READ_PDF` call**; a release check adds up to **1–2 `AnswerReader` calls**; a `RULE_CHANGE` adds **1 `READ_RULE` call** per new document (shared across all cases). Repeated identical prompts hit `llm_cache` at 0 USD.
+- A standard theft case with no PDF makes **1 to 2 LLM calls** (`READ_MESSAGE` for the message and for the answer to "how did it happen?"); a first reading that would turn the caller away adds **1 `SECOND_READING` call**; an attached PDF adds **1 cached `READ_PDF` call**; a release check adds up to **1–2 `AnswerReader` calls**; a `RULE_CHANGE` adds **1 `READ_RULE` call** per new document (shared across all cases). Repeated identical prompts hit `llm_cache` at 0 USD.
 - No practice-run database figures are committed in this repository. Live measured totals (`total`, `calls`, `perCase`, `byPurpose`, and per-case cost) are computed directly from `llm_calls` and shown in the portal under **Admin → Cost** (`GET /api/admin/costs`) and in each case sidebar (`llm.cost`, `llm.calls`).
 
 ---
@@ -140,6 +143,10 @@ Only optional tasks implemented and working in the codebase are listed below.
 
 ## Known limits
 
+- **A Medium freeze can hit an honest person:** someone who sells a thing far above their usual month to a stranger, and is then accused by a lying buyer, can be frozen until the facts clear them. Only the disputed amount is held, and we release it at once when the holder scores Low or the report is rejected. Steady shops and real agents are left out of this rule.
+- **A Medium holder without a sign is still only watched:** for example when a theft is split over several accounts and each part is less than 3 times that account's best earlier month. If such a holder takes everything out in one step, the freeze comes too late.
+- **Hidden orders can still mislead a reading:** text in a message or a file cannot call an action, change a rule or skip a check, but it can make the model read a message wrongly, or colour the wording of an answer to a general question. An order we notice is written down as a doubt and not followed.
+- **Names are compared by sound:** a relative's report joins an open case only when at least two words of the name fit exactly one holder. Otherwise it gets its own case.
 - **LIFO under later clean inflows:** if clean money arrives after stolen money and then leaves, LIFO spends the newer clean layer first, which can under-count stolen money that moved on. We freeze only the traced stolen amount still held and record doubts.
 - **Unconnected banks:** return no live balance, owner name, or `customer_id`; `Tracer` puts an endless clean layer beneath them and caps freezes at the traced stolen amount minus our own active freezes.
 - **PDF-only `RULE_CHANGE` documents:** when a new rule document has `body: null` and only a PDF attachment, the backend fetches the PDF through the city API and sends it to the model, but without a PDF text parser it cannot verify verbatim quotes or numbers against compressed PDF text (unlike text rule documents, where both are strictly checked).

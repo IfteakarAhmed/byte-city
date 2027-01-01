@@ -60,7 +60,7 @@ sequenceDiagram
     Intake-->>City: 200 OK (no slow work inline)
 
     Worker->>DB: Claim inbox_events row (SKIP LOCKED)
-    Worker->>LLM: MessageReader (READ_MESSAGE, cached; fallback KeywordReader)
+    Worker->>LLM: MessageReader (READ_MESSAGE, cached; fallback KeywordReader; SECOND_READING if it would turn the caller away)
     LLM-->>Worker: Intent, language, claims, document IDs
     alt Question, spam, or court order
         Worker->>Out: DirectReplies.send (reply without case)
@@ -117,7 +117,9 @@ flowchart TD
 
     Step3 -- "ACCEPTED in bank list" --> FreezeFound
     Step3 -- "REJECTED in bank list" --> BankRejected["Mark REJECTED (unknown_resolved++)"]
-    Step3 -- "PENDING in bank list" --> WaitResult["Mark received_by_bank = true (unknown_resolved++), wait for ACTION_RESULT"]
+    Step3 -- "PENDING in bank list" --> WaitResult["Mark received_by_bank = true (unknown_resolved++), look at the account again every city minute; list again when the answer is late"]
+    WaitResult -- "Freeze appears" --> FreezeFound
+    WaitResult -- "REJECTED in a later list" --> BankRejected
     Step3 -- "Not in bank list" --> Resend
 
     Resend --> MarkSent
