@@ -186,8 +186,10 @@ public class ActionLog {
                 rs.getString("intent_key"), ActionType.valueOf(rs.getString("type")),
                 tree(rs.getString("request")), rs.getString("idempotency_key"),
                 Action.State.valueOf(rs.getString("state")), rs.getString("action_id"),
-                rs.getObject("city_sent_at", OffsetDateTime.class), rs.getInt("attempts"),
+                rs.getObject("city_sent_at", OffsetDateTime.class),
+                rs.getObject("ready_at", OffsetDateTime.class), rs.getInt("attempts"),
                 rs.getBoolean("received_by_bank"), rs.getObject("checks_action", Long.class),
+                rs.getString("reason"),
                 tree(rs.getString("result")));
     }
 }

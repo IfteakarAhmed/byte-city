@@ -35,6 +35,7 @@ class Engine implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(Engine.class);
     private static final int WORKERS = 6;
     private static final int CASE_THREADS = 4;
+    private static final Duration NEGLECTED_AFTER = Duration.ofMinutes(2);
 
     private static final String CLAIM = """
             SELECT e.id, e.run_key, e.kind, e.payload, e.attempts FROM inbox_events e
@@ -97,7 +98,10 @@ class Engine implements SmartLifecycle {
             workers.add(Thread.ofPlatform().name("worker-" + i).start(this::work));
         }
         ticker = Executors.newSingleThreadScheduledExecutor();
-        ticker.execute(() -> safely("start-up sweep", this::sweep));
+        ticker.execute(() -> safely("start-up sweep", () -> {
+            sweep();
+            runs.active().forEach(run -> cases.open(run.runKey()).forEach(this::runSoon));
+        }));
         long tick = settings.tick().toMillis();
         ticker.scheduleWithFixedDelay(() -> safely("tick", this::tick), tick, tick, TimeUnit.MILLISECONDS);
         long sweep = settings.catchUpEvery().toMillis();
@@ -155,7 +159,7 @@ class Engine implements SmartLifecycle {
         for (Run run : runs.active()) {
             submit(cityCalls, "inbox " + run.runKey(), () -> {
                 catchUp.read(run.runKey());
-                cases.open(run.runKey()).forEach(this::runSoon);
+                cases.neglected(run.runKey(), NEGLECTED_AFTER).forEach(this::runSoon);
             });
         }
     }

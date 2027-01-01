@@ -275,6 +275,74 @@ class ReliabilityTest {
         assertEquals(1, count("runs"));
     }
 
+    /** Invented people and amounts. One city minute is one second, and the run lasts 18 minutes. */
+    @Test
+    void aTheftGoesFromMessageToClosedCaseAcrossARestart() {
+        String night = city.cityTime.minusMinutes(5).toString();
+        city.records.put("transfers/TX-77", json("""
+                {"ref":"TX-77","at":"%s","amount":9000,"memo":"","from_account":"NB-77001","from_bank":"NEON",
+                 "to_account":"NB-77002","to_bank":"NEON"}""".formatted(night)));
+        account("NB-77001", 500, "2019-02-03", "OUT", "NB-77002", night, 9000);
+        account("NB-77002", 9100, "2026-12-20", "IN", "NB-77001", night, 9000);
+        start("1s");
+        post(bankJoined("R-1", 1, "BCB", "token-1"));
+        post(started("R-1").put("ends_at", city.cityTime.plusMinutes(18).toString()));
+        ObjectNode message = message("R-1", 3, "MSG-1").put("transfer_ref", "TX-77");
+        message.putObject("customer").put("id", "C-NB-77001").putArray("accounts").add("NB-77001");
+        post(message);
+
+        await(() -> count("actions WHERE action_id IS NOT NULL") == 2);
+        assertEquals(List.of("ASK_CALLER", "WATCH_ACCOUNT"), sentTypes());
+        app.close();
+        start("1s");
+        ObjectNode answer = event("R-1", 4, "ACTION_RESULT").put("action_id", idOf("ASK_CALLER"));
+        answer.putObject("result").put("status", "AVAILABLE").put("evidence_id", "ST-1").put("text", "made up");
+        post(answer);
+
+        await(() -> count("actions WHERE type = 'REQUEST_FREEZE' AND action_id IS NOT NULL") == 1);
+        assertEquals("NB-M03", city.posts().getLast().body().path("basis").asText());
+        ObjectNode accepted = event("R-1", 5, "ACTION_RESULT").put("action_id", idOf("REQUEST_FREEZE"));
+        accepted.putObject("result").put("status", "ACCEPTED").put("freeze_id", "FZ-1").put("kind", "PERMANENT");
+        post(accepted);
+        post(accepted);
+
+        await(() -> count("cases WHERE status = 'CLOSED' AND outcome = 'RECOVERED'") == 1);
+        assertEquals(List.of("ASK_CALLER", "REQUEST_FREEZE", "WATCH_ACCOUNT"), sentTypes());
+        assertEquals(1, city.replies.size());
+        assertEquals(1, city.closings.size());
+        assertEquals(1, count("case_steps WHERE kind = 'CLOSE'"));
+        assertEquals(1, count("decisions WHERE action = 'FREEZE' AND level = 'HIGH' AND quote IS NOT NULL"));
+    }
+
+    private void account(String id, long balance, String opened, String direction, String other, String at, long amount) {
+        city.records.put("accounts/" + id, json("""
+                {"account_id":"%s","bank":"NEON","view":"FULL","type":"PERSONAL","opened":"%s","monthly":[],
+                 "customer_id":"C-%s","owner":"Invented","phone":"none","sim_changed":null,"balance":%d,"freezes":[]}"""
+                .formatted(id, opened, id, balance)));
+        String earlier = city.cityTime.minusMonths(2).toString();
+        city.records.put("accounts/" + id + "/transfers", json("""
+                {"account_id":"%s","transfers":[
+                 {"ref":"TX-77","at":"%s","dir":"%s","amount":%d,"other_bank":"NEON","other":"%s","memo":""},
+                 {"ref":"TX-1%s","at":"%s","dir":"OUT","amount":50,"other_bank":"CASH","other":"CASH","memo":""}]}"""
+                .formatted(id, at, direction, amount, other, id, earlier)));
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode json(String text) {
+        try {
+            return FakeCity.JSON.readTree(text);
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private List<String> sentTypes() {
+        return city.posts().stream().map(p -> p.body().path("type").asText()).sorted().toList();
+    }
+
+    private String idOf(String type) {
+        return db().sql("SELECT action_id FROM actions WHERE type = ?").param(type).query(String.class).single();
+    }
+
     @Test
     void aTimerFiresAtItsCityTime() {
         start("1s");

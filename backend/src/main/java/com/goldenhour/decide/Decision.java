@@ -24,6 +24,10 @@ public record Decision(Action action, String accountId, long amount, List<Long> 
         RELEASE,
         /** Our freeze already covers the stolen money here. */
         KEEP,
+        /** Make the freeze in freezeId permanent, or confirm it under a new rule. */
+        CONFIRM,
+        /** Ask again, so that the temporary freeze in freezeId does not end. */
+        RENEW,
         /** Not sure enough: watch the account and ask. */
         WATCH,
         /** The holder is probably innocent: no freeze. */

@@ -38,6 +38,13 @@ public record Card(String documentId, String issuer, Kind kind, String bank, Act
                 temporaryMinutes, nightChannel);
     }
 
+    /** What we assume of a new document until it has been read: the old limits under the new name. */
+    public Card replacedBy(String newDocument, String newIssuer, LocalDate newEffective) {
+        return new Card(newDocument, newIssuer, kind, bank, action, requiredEvidence, newEffective, null,
+                maxPerRequest, approvalOver, fileRequiredOver, fileType, splitAllowed, secondRequestSameCase,
+                temporaryMinutes, nightChannel);
+    }
+
     Card withNightChannel(NightChannel channel) {
         return new Card(documentId, issuer, kind, bank, action, requiredEvidence, effective, quote,
                 maxPerRequest, approvalOver, fileRequiredOver, fileType, splitAllowed, secondRequestSameCase,

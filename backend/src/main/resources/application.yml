@@ -15,6 +15,19 @@ city:
   key: ${CITY_KEY}
   requests-per-second: 8
   retry-delay: 200ms
+library:
+  dir: ${LIBRARY_DIR:../library}
+# City minutes. What each action takes is from the API; the rest is from PLAN.md section 3.
+casework:
+  freeze-takes: 6
+  confirm-takes: 3
+  release-takes: 2
+  ask-takes: 5
+  spare: 2            # a freeze must be ready this long before the end, or we do not send it
+  renew-before: 7     # a renewal takes 6 minutes, and one is spare
+  close-before: 4
+  last-close: 1       # never wait for an answer after this
+  watch-minutes: 30
 engine:
   tick: 300ms
   catch-up-every: 30s

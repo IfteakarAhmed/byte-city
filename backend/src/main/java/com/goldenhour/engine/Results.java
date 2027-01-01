@@ -3,6 +3,7 @@ package com.goldenhour.engine;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.goldenhour.city.CityJson;
 import java.io.IOException;
+import java.time.OffsetDateTime;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -53,13 +54,13 @@ class Results {
             case REQUEST_FREEZE -> saveFreeze(action, result.path("freeze_id").asText(null),
                     result.path("kind").asText(null));
             case CONFIRM_FREEZE -> db.sql("""
-                            UPDATE freezes SET kind = 'PERMANENT', status = 'ACTIVE', basis = ?
+                            UPDATE freezes SET kind = 'PERMANENT', status = 'ACTIVE', basis = ?, ends_at = NULL
                             WHERE run_key = ? AND freeze_id = ?""")
                     .params(request.path("basis").asText(), runKey, request.path("freeze_id").asText())
                     .update();
             case RELEASE_FREEZE -> db.sql(
-                            "UPDATE freezes SET status = 'RELEASED' WHERE run_key = ? AND freeze_id = ?")
-                    .params(runKey, request.path("freeze_id").asText())
+                            "UPDATE freezes SET status = 'RELEASED', ended_at = ? WHERE run_key = ? AND freeze_id = ?")
+                    .params(answeredAt(action), runKey, request.path("freeze_id").asText())
                     .update();
             default -> {
             }
@@ -73,14 +74,30 @@ class Results {
         JsonNode request = action.request();
         db.sql("""
                         INSERT INTO freezes (run_key, freeze_id, case_id, account_id, amount, kind, basis,
-                                             status, frozen_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
+                                             status, frozen_at, renewed_at, refs)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?::jsonb)
                         ON CONFLICT (run_key, freeze_id)
-                        DO UPDATE SET status = 'ACTIVE', kind = excluded.kind, basis = excluded.basis""")
+                        DO UPDATE SET status = 'ACTIVE', kind = excluded.kind, basis = excluded.basis,
+                            renewed_at = excluded.renewed_at, ended_at = NULL""")
                 .params(action.ref().runKey(), freezeId, action.ref().caseId(),
                         request.path("account_id").asText(), request.path("amount").asLong(), kind,
-                        request.path("basis").asText(null), runs.get(action.ref().runKey()).cityNow())
+                        request.path("basis").asText(null), answeredAt(action), answeredAt(action), refs(request))
                 .update();
+    }
+
+    /** The result is true from ready_at on, also when its event reaches us later. */
+    private OffsetDateTime answeredAt(Action action) {
+        return action.readyAt() != null ? action.readyAt() : runs.get(action.ref().runKey()).cityNow();
+    }
+
+    private static String refs(JsonNode request) {
+        var refs = CityJson.MAPPER.createArrayNode();
+        request.path("evidence").forEach(id -> {
+            if (id.asText().startsWith("TX-")) {
+                refs.add(id);
+            }
+        });
+        return refs.toString();
     }
 
     private static JsonNode tree(String json) {

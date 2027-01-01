@@ -35,6 +35,10 @@ class FakeCity implements AutoCloseable {
     final List<String> connects = new ArrayList<>();
     final Map<String, Act> actions = new LinkedHashMap<>();
     final Map<String, List<JsonNode>> inbox = new LinkedHashMap<>();
+    /** What a look-up answers, by the end of its path, such as "transfers/TX-1". */
+    final Map<String, JsonNode> records = new LinkedHashMap<>();
+    final List<JsonNode> replies = new ArrayList<>();
+    final List<JsonNode> closings = new ArrayList<>();
     private final Map<String, String> keys = new LinkedHashMap<>();
     private final Map<String, String> caseRuns = new LinkedHashMap<>();
     private final HttpServer server;
@@ -75,7 +79,18 @@ class FakeCity implements AutoCloseable {
             String what = path.length > 4 ? path[4] : "";
             JsonNode body = exchange.getRequestMethod().equals("POST")
                     ? JSON.readTree(exchange.getRequestBody().readAllBytes()) : null;
+            String record = String.join("/", java.util.Arrays.copyOfRange(path, Math.min(4, path.length), path.length));
+            if (records.containsKey(record)) {
+                answer(exchange, 200, records.get(record));
+                return;
+            }
             switch (what) {
+                case "messages" -> {
+                    synchronized (this) {
+                        replies.add(body);
+                    }
+                    answer(exchange, 200, JSON.createObjectNode().put("message_id", path[5]));
+                }
                 case "" -> answer(exchange, 200, run(runId));
                 case "banks" -> connect(exchange, runId, path[5]);
                 case "inbox" -> answer(exchange, 200, inbox(runId, exchange.getRequestURI().getQuery()));
@@ -85,6 +100,12 @@ class FakeCity implements AutoCloseable {
                 case "cases" -> {
                     if (path.length == 5) {
                         openCase(exchange, runId);
+                    } else if (path[6].equals("close")) {
+                        synchronized (this) {
+                            closings.add(body);
+                        }
+                        answer(exchange, 200, JSON.createObjectNode().put("case_id", path[5])
+                                .put("outcome", body.path("outcome").asText()));
                     } else {
                         startAction(exchange, runId, path[5], body);
                     }

@@ -1,5 +1,7 @@
 package com.goldenhour.engine;
 
+import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -68,6 +70,53 @@ public class Cases {
                         SELECT message_id FROM case_messages
                         WHERE run_key = ? AND case_id = ? AND (NOT in_city OR NOT ?) ORDER BY message_id""")
                 .params(ref.runKey(), ref.caseId(), onlyNotInCity).query(String.class).list();
+    }
+
+    /** Open cases that nothing has looked at for a while, so a lost signal cannot leave one behind. */
+    List<CaseRef> neglected(String runKey, Duration age) {
+        return db.sql("""
+                        SELECT id FROM cases WHERE run_key = ? AND closed_at IS NULL
+                          AND (evaluated_at IS NULL OR evaluated_at < now() - make_interval(secs => ?)) ORDER BY id""")
+                .params(runKey, (double) age.toSeconds()).query(Long.class).list().stream()
+                .map(id -> new CaseRef(runKey, id)).toList();
+    }
+
+    void markEvaluated(CaseRef ref) {
+        db.sql("UPDATE cases SET evaluated_at = now() WHERE run_key = ? AND id = ?")
+                .params(ref.runKey(), ref.caseId()).update();
+    }
+
+    record Reply(long id, String messageId, String text) {
+    }
+
+    void planReply(CaseRef ref, Plan.Note note) {
+        db.sql("""
+                        INSERT INTO replies (run_key, case_id, intent_key, message_id, text) VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT (run_key, case_id, intent_key) DO NOTHING""")
+                .params(ref.runKey(), ref.caseId(), note.key(), note.messageId(), note.text()).update();
+    }
+
+    List<Reply> repliesToSend(CaseRef ref) {
+        return db.sql("SELECT id, message_id, text FROM replies WHERE run_key = ? AND case_id = ? AND state = 'PLANNED'")
+                .params(ref.runKey(), ref.caseId())
+                .query((rs, i) -> new Reply(rs.getLong("id"), rs.getString("message_id"), rs.getString("text"))).list();
+    }
+
+    void finishReply(Reply reply, String state, OffsetDateTime at) {
+        db.sql("UPDATE replies SET state = ?, at = ? WHERE id = ?").params(state, at, reply.id()).update();
+    }
+
+    void saveClosing(CaseRef ref, Plan.Closing closing) {
+        db.sql("""
+                        UPDATE cases SET outcome = ?, message_to_caller = ?, report_to_bank = ?
+                        WHERE run_key = ? AND id = ?""")
+                .params(closing.outcome(), closing.messageToCaller(), closing.reportToBank(), ref.runKey(), ref.caseId())
+                .update();
+    }
+
+    void markClosed(CaseRef ref, OffsetDateTime at) {
+        db.sql("UPDATE cases SET status = 'CLOSED', closed_at = ? WHERE run_key = ? AND id = ?")
+                .params(at, ref.runKey(), ref.caseId()).update();
     }
 
     void setCityCase(CaseRef ref, String cityCaseId) {

@@ -79,6 +79,14 @@ public final class TestCity {
         return this;
     }
 
+    /** One month long ago with only a few transfers, and nothing since. */
+    public TestCity hardlyUsed(String id, int transfers) {
+        Facts f = accounts.get(id);
+        List<Holder.Month> months = List.of(new Holder.Month(YearMonth.from(NIGHT).minusMonths(5), 4_000, 3_900, transfers));
+        accounts.put(id, new Facts(f.type, f.opening, f.opened, months, f.simChangedAt, f.samePhoneAs));
+        return this;
+    }
+
     public TestCity simChanged(String id, OffsetDateTime at) {
         Facts f = accounts.get(id);
         accounts.put(id, new Facts(f.type, f.opening, f.opened, f.months, at, f.samePhoneAs));

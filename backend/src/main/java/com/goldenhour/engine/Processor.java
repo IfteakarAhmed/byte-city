@@ -34,7 +34,7 @@ class Processor {
             case "ACTION_RESULT" -> actionResult(runKey, event);
             case "CALLER_UPDATE" -> run(cases.byMessage(runKey, event.path("message_id").asText()));
             case "TRANSFER_SEEN" -> run(cases.byActionId(runKey, event.path("action_id").asText()));
-            case "FREEZE_LAPSED" -> freezeLapsed(runKey, event.path("freeze_id").asText());
+            case "FREEZE_LAPSED" -> freezeLapsed(runKey, event);
             case "RULE_CHANGE" -> ruleChange(runKey, event);
             case "RUN_STARTED" -> runAll(cases.open(runKey));
             default -> {
@@ -63,9 +63,12 @@ class Processor {
         return ref;
     }
 
-    private void freezeLapsed(String runKey, String freezeId) {
-        db.sql("UPDATE freezes SET status = 'LAPSED' WHERE run_key = ? AND freeze_id = ?")
-                .params(runKey, freezeId).update();
+    private void freezeLapsed(String runKey, JsonNode event) {
+        String freezeId = event.path("freeze_id").asText();
+        db.sql("""
+                        UPDATE freezes SET status = 'LAPSED', ended_at = ?::timestamptz
+                        WHERE run_key = ? AND freeze_id = ?""")
+                .params(event.path("at").asText(null), runKey, freezeId).update();
         run(cases.byFreeze(runKey, freezeId));
     }
 

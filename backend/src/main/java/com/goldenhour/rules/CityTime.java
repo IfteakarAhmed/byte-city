@@ -17,6 +17,10 @@ public final class CityTime {
         return at.withOffsetSameInstant(OFFSET).toLocalDate();
     }
 
+    public static OffsetDateTime startOf(LocalDate day) {
+        return day.atStartOfDay().atOffset(OFFSET);
+    }
+
     public static LocalTime time(OffsetDateTime at) {
         return at.withOffsetSameInstant(OFFSET).toLocalTime();
     }

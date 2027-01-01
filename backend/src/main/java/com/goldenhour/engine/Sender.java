@@ -47,6 +47,35 @@ class Sender {
         }
     }
 
+    /** A reply has no idempotency key. Telling a caller twice is better than never, so it is sent again. */
+    void sendReplies(Run run, CaseRef ref) {
+        for (Cases.Reply reply : cases.repliesToSend(ref)) {
+            try {
+                city.reply(run.runId(), reply.messageId(), reply.text());
+                cases.finishReply(reply, "DONE", run.cityNow());
+            } catch (CityException e) {
+                log.warn("run {} reply row {}: {}", run.runKey(), reply.id(), e.code());
+                if (!e.uncertain() && !retryLater(e.code())) {
+                    cases.finishReply(reply, "REJECTED", run.cityNow());
+                }
+            }
+        }
+    }
+
+    /** Closing twice is refused by the city, so a lost answer is settled by asking again. */
+    void close(Run run, CaseRef ref, Plan.Closing closing) {
+        cases.saveClosing(ref, closing);
+        try {
+            city.closeCase(run.runId(), cityCase(run, ref), closing.outcome(), closing.messageToCaller(),
+                    closing.reportToBank(), closing.evidence());
+        } catch (CityException e) {
+            if (e.code() != ErrorCode.CASE_CLOSED) {
+                throw e;
+            }
+        }
+        cases.markClosed(ref, run.cityNow());
+    }
+
     private void send(Run run, String cityCaseId, Action action) {
         actions.sending(action, run.cityNow());
         try {
@@ -64,13 +93,16 @@ class Sender {
             actions.unknown(action, settings.unknownDelay());
             return;
         }
-        ErrorCode code = e.code();
-        if (code == ErrorCode.BANK_UNAVAILABLE || code == ErrorCode.SLOW_DOWN
-                || code == ErrorCode.RUN_NOT_STARTED || code == ErrorCode.WRONG_KEY) {
+        if (retryLater(e.code())) {
             actions.notDone(action, backoff(action));
         } else {
-            actions.finish(action, Action.State.REJECTED, code.name(), null);
+            actions.finish(action, Action.State.REJECTED, e.code().name(), null);
         }
+    }
+
+    private static boolean retryLater(ErrorCode code) {
+        return code == ErrorCode.BANK_UNAVAILABLE || code == ErrorCode.SLOW_DOWN
+                || code == ErrorCode.RUN_NOT_STARTED || code == ErrorCode.WRONG_KEY;
     }
 
     private String cityCase(Run run, CaseRef ref) {

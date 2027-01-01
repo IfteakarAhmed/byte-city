@@ -1,11 +1,10 @@
 package com.goldenhour.engine;
 
-import java.util.List;
-
-/**
- * Decides again from saved facts after every event, timer and restart, and returns the actions that are
- * still missing. Called with the case locked. Returning an intent that already exists changes nothing.
- */
+/** Decides again from saved facts after every event, timer and restart. Called with the case locked. */
 public interface CaseEvaluator {
-    List<Intent> evaluate(CaseRef ref);
+    /** What is still missing. Returning something that already exists changes nothing. */
+    Plan evaluate(CaseRef ref);
+
+    /** Writes what happened so far into the case's timeline. */
+    void record(CaseRef ref);
 }

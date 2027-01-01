@@ -29,7 +29,7 @@ decision:
   first-time-senders: 3        # "several", the victim included
   night-hours: 12              # "tonight"
   new-account-days: 90
-  little-history: 3            # fewer transfers than this in all earlier months is "almost no history"
+  little-history: 6            # fewer transfers than this in the six earlier months, so less than one a month
   sim-hours: 72
   regular-months: 2            # a pattern needs payments in at least this many earlier months
   amount-tolerance: 0.25       # claimed or usual amounts may differ by this share

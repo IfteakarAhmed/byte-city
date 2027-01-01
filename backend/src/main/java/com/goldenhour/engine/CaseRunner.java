@@ -2,6 +2,7 @@ package com.goldenhour.engine;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.goldenhour.city.CityData;
+import com.goldenhour.city.CityException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -79,8 +80,21 @@ public class CaseRunner {
         }
         actions.markAbandoned(ref);
         recovery.recover(run, ref);
-        evaluator.evaluate(ref).forEach(intent -> actions.plan(ref, intent));
-        sender.sendDue(runs.get(ref.runKey()), ref);
+        try {
+            Plan plan = evaluator.evaluate(ref);
+            plan.actions().forEach(intent -> actions.plan(ref, intent));
+            plan.notes().forEach(note -> cases.planReply(ref, note));
+            sender.sendDue(run, ref);
+            sender.sendReplies(run, ref);
+            plan.closing().ifPresent(closing -> sender.close(run, ref, closing));
+            cases.markEvaluated(ref);
+        } catch (CityException e) {
+            // One bank may be down. What we already decided must still go out to the others.
+            sender.sendDue(run, ref);
+            throw e;
+        } finally {
+            evaluator.record(ref);
+        }
     }
 
     private static void advisory(Connection connection, String sql, CaseRef ref) throws SQLException {

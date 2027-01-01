@@ -63,6 +63,22 @@ public final class RuleBook {
         return added.withNightChannel(still);
     }
 
+    public List<Card> cardsOf(String documentId) {
+        return cards.stream().filter(c -> c.documentId().equals(documentId)).toList();
+    }
+
+    /** The smallest amount above which some bank wants a police report. */
+    public Optional<Long> policeReportOver(OffsetDateTime at) {
+        return cards.stream().filter(c -> c.fileType() == EvidenceKind.POLICE_REPORT && c.fileRequiredOver() != null)
+                .filter(c -> hasForce(c, c.bank(), at)).map(Card::fileRequiredOver).min(Comparator.naturalOrder());
+    }
+
+    /** Above this amount the bank wants an approval before the freeze request. */
+    public Optional<Long> approvalOver(String bank, OffsetDateTime at) {
+        return cards.stream().filter(c -> c.action() == Action.FREEZE && hasForce(c, bank, at))
+                .max(PRECEDENCE).map(Card::approvalOver);
+    }
+
     public boolean inForce(String documentId, String bank, OffsetDateTime at) {
         return cards.stream().anyMatch(c -> c.documentId().equals(documentId) && hasForce(c, bank, at));
     }

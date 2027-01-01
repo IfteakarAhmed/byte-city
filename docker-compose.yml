@@ -23,6 +23,9 @@ services:
       CITY_KEY: ${CITY_KEY:?set CITY_KEY in .env}
       DB_URL: jdbc:postgresql://db:5432/goldenhour
       DB_PASSWORD: ${POSTGRES_PASSWORD:-goldenhour}
+      LIBRARY_DIR: /library
+    volumes:
+      - ./library:/library:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

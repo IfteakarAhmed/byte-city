@@ -18,7 +18,7 @@ class MaskingTest {
 
     @Test
     void leavesIdsAlone() {
-        String line = "run http://localhost:12027|R-1|1 case 12 action row 4 TX-7043816 port 8080";
+        String line = "run http://localhost:12027|R-1|1 case 12 action row 4 TX-5550001 port 8080";
         assertEquals(line, MaskingConverter.mask(line));
     }
 }
