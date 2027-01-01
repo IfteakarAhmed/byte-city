@@ -18,6 +18,16 @@ export function NoticesPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Notice | null>(null);
+
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && deletingId === null) setConfirmDelete(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmDelete, deletingId]);
 
   const fetchNotices = useCallback(async () => {
     setLoading(true);
@@ -90,13 +100,16 @@ export function NoticesPage() {
     }
   };
 
-  const handleDelete = async (id: number) => {
+  const handleConfirmDelete = async () => {
+    if (!confirmDelete) return;
+    const id = confirmDelete.id;
     setDeletingId(id);
     setError(null);
     try {
       await deleteNotice(id);
       setNotices((prev) => (prev ? prev.filter((n) => n.id !== id) : prev));
       if (editingId === id) startNew();
+      setConfirmDelete(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete notice.');
     } finally {
@@ -165,7 +178,7 @@ export function NoticesPage() {
                         type="button"
                         className="btn btn-secondary btn-small"
                         disabled={deletingId === n.id}
-                        onClick={() => void handleDelete(n.id)}
+                        onClick={() => setConfirmDelete(n)}
                       >
                         {deletingId === n.id ? 'Removing…' : 'Delete'}
                       </button>
@@ -238,6 +251,45 @@ export function NoticesPage() {
           </form>
         </section>
       </div>
+
+      {confirmDelete && (
+        <div
+          className="dialog-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-notice-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && deletingId === null) setConfirmDelete(null);
+          }}
+        >
+          <div className="dialog-card">
+            <h2 id="delete-notice-title" className="dialog-title">
+              Delete “{confirmDelete.title}”?
+            </h2>
+            <p className="dialog-body">
+              The AI will stop using this notice in future customer answers.
+            </p>
+            <div className="dialog-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={deletingId !== null}
+                onClick={() => setConfirmDelete(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={deletingId !== null}
+                onClick={() => void handleConfirmDelete()}
+              >
+                {deletingId !== null ? 'Deleting…' : 'Delete notice'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </Layout>
   );
 }

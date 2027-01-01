@@ -6,6 +6,18 @@ import { MarkdownView } from '../components/MarkdownView';
 import { DocumentDetail, DocumentItem } from '../types/api';
 import { documentKindLabel, documentStateLabel } from '../utils/format';
 
+function stripMatchingFirstH1(text: string, title: string): string {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const firstNonEmpty = lines.findIndex((l) => l.trim().length > 0);
+  if (firstNonEmpty === -1) return text;
+  const match = /^#\s+(.+)$/.exec(lines[firstNonEmpty].trim());
+  if (match && match[1].trim().toLowerCase() === title.trim().toLowerCase()) {
+    lines.splice(firstNonEmpty, 1);
+    return lines.join('\n').trimStart();
+  }
+  return text;
+}
+
 export function DocumentsPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -133,7 +145,7 @@ export function DocumentsPage() {
               </div>
             </header>
 
-            <MarkdownView text={detail.text} />
+            <MarkdownView text={stripMatchingFirstH1(detail.text, detail.title)} />
           </article>
         ) : null}
       </Layout>

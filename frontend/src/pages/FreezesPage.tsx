@@ -74,10 +74,11 @@ export function FreezesPage() {
   const caseUrl = (caseId: string) =>
     `/cases/${encodeURIComponent(caseId)}${runKey ? `?run=${encodeURIComponent(runKey)}` : ''}`;
 
-  const activeTotal = (freezes ?? [])
-    .filter((f) => f.status === 'ACTIVE' || f.status === 'STARTING' || f.status === 'UNDER_REVIEW')
-    .reduce((s, f) => s + f.amount, 0);
-  const tempActiveCount = (freezes ?? []).filter(
+  const activeFreezes = (freezes ?? []).filter(
+    (f) => f.status !== 'RELEASED' && f.status !== 'LAPSED'
+  );
+  const activeTotal = activeFreezes.reduce((s, f) => s + f.amount, 0);
+  const tempActiveCount = activeFreezes.filter(
     (f) => f.kind === 'TEMPORARY' && f.status === 'ACTIVE'
   ).length;
 
@@ -88,7 +89,7 @@ export function FreezesPage() {
           <strong style={{ color: 'var(--frozen)' }}>{formatTk(activeTotal)}</strong> currently
           frozen at your bank across{' '}
           <strong>
-            {freezes.length} {freezes.length === 1 ? 'freeze' : 'freezes'}
+            {activeFreezes.length} {activeFreezes.length === 1 ? 'freeze' : 'freezes'}
           </strong>
           {tempActiveCount > 0 && (
             <>
