@@ -94,6 +94,11 @@
   background-color: var(--lost);
 }
 
+.legend-swatch.rest {
+  background-color: var(--neutral-bg);
+  border: 1px solid var(--line);
+}
+
 /* Tabs */
 .cases-tabs {
   display: flex;

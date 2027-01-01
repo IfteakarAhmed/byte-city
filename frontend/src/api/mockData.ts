@@ -1648,7 +1648,7 @@ function sortCases(cases: CaseListItem[]): CaseListItem[] {
   return [...cases].sort((a, b) => {
     if (a.urgent !== b.urgent) return a.urgent ? -1 : 1;
     if (a.unsure !== b.unsure) return a.unsure ? -1 : 1;
-    return new Date(b.openedAt).getTime() - new Date(a.openedAt).getTime();
+    return new Date(b.lastStepAt).getTime() - new Date(a.lastStepAt).getTime();
   });
 }
 

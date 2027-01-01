@@ -160,7 +160,7 @@ export function CaseDetailPage() {
             <p className="case-sentence">{detail.sentence}</p>
             <div className="case-hero-tags">
               {detail.urgent && <span className="tag tag-moving">Urgent</span>}
-              {detail.unsure.length > 0 && <span className="tag tag-moving">Unsure</span>}
+              {detail.unsure.length > 0 && <span className="tag tag-neutral">Unsure</span>}
               <CaseStatusTag status={detail.status} />
               {detail.outcome && <CaseOutcomeTag outcome={detail.outcome} />}
             </div>

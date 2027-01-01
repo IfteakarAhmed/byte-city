@@ -23,7 +23,7 @@ function sortCases(list: CaseListItem[]): CaseListItem[] {
   return [...list].sort((a, b) => {
     if (a.urgent !== b.urgent) return a.urgent ? -1 : 1;
     if (a.unsure !== b.unsure) return a.unsure ? -1 : 1;
-    return new Date(b.openedAt).getTime() - new Date(a.openedAt).getTime();
+    return new Date(b.lastStepAt).getTime() - new Date(a.lastStepAt).getTime();
   });
 }
 
@@ -300,7 +300,7 @@ export function CasesPage() {
                         </Link>
                         <div className="case-flags">
                           {c.urgent && <span className="tag tag-moving">Urgent</span>}
-                          {c.unsure && <span className="tag tag-moving">Unsure</span>}
+                          {c.unsure && <span className="tag tag-neutral">Unsure</span>}
                         </div>
                       </td>
 
@@ -364,7 +364,7 @@ export function CasesPage() {
                     <span className="case-id-link">{c.id}</span>
                     <div className="case-mobile-tags">
                       {c.urgent && <span className="tag tag-moving">Urgent</span>}
-                      {c.unsure && <span className="tag tag-moving">Unsure</span>}
+                      {c.unsure && <span className="tag tag-neutral">Unsure</span>}
                       <CaseStatusTag status={c.status} />
                       {c.outcome && <CaseOutcomeTag outcome={c.outcome} />}
                     </div>

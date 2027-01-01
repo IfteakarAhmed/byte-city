@@ -9,24 +9,13 @@ import {
 } from '../utils/format';
 
 export function CaseStatusTag({ status }: { status: CaseStatus }) {
-  const tone =
-    status === 'ACTING'
-      ? 'tag-moving'
-      : status === 'WAITING'
-        ? 'tag-moving'
-        : status === 'CHECKING'
-          ? 'tag-frozen'
-          : 'tag-neutral';
-  return <span className={`tag ${tone}`}>{statusLabel(status)}</span>;
+  return <span className="tag tag-neutral">{statusLabel(status)}</span>;
 }
 
 export function CaseOutcomeTag({ outcome }: { outcome: CaseOutcome }) {
   let tone = 'tag-neutral';
   switch (outcome) {
     case 'RECOVERED':
-      tone = 'tag-frozen';
-      break;
-    case 'PARTIAL':
       tone = 'tag-frozen';
       break;
     case 'LOST':
@@ -38,6 +27,7 @@ export function CaseOutcomeTag({ outcome }: { outcome: CaseOutcome }) {
     case 'RELEASE_REFUSED':
       tone = 'tag-frozen';
       break;
+    case 'PARTIAL':
     case 'REJECTED':
     case 'DUPLICATE':
       tone = 'tag-neutral';
@@ -65,8 +55,7 @@ export function DecisionLevelTag({ level, score }: { level: DecisionLevel; score
 }
 
 export function FileResultTag({ result }: { result: FileResult }) {
-  const tone =
-    result === 'MATCH' ? 'tag-safe' : result === 'MISMATCH' ? 'tag-lost' : 'tag-moving';
+  const tone = result === 'MISMATCH' ? 'tag-lost' : 'tag-neutral';
   return <span className={`tag ${tone}`}>{fileResultLabel(result)}</span>;
 }
 

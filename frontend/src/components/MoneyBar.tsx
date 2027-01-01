@@ -9,6 +9,7 @@ interface MoneyBarProps {
 
 export function MoneyBar({ reported, frozen, moving, cashedOut }: MoneyBarProps) {
   const total = Math.max(reported, frozen + moving + cashedOut, 1);
+  const notFrozen = Math.max(0, reported - frozen - moving - cashedOut);
   const frozenPct = (frozen / total) * 100;
   const movingPct = (moving / total) * 100;
   const lostPct = (cashedOut / total) * 100;
@@ -18,7 +19,7 @@ export function MoneyBar({ reported, frozen, moving, cashedOut }: MoneyBarProps)
       <div
         className="money-bar-track"
         role="img"
-        aria-label={`Frozen ${formatTk(frozen)}, moving ${formatTk(moving)}, taken as cash ${formatTk(cashedOut)} out of ${formatTk(reported)} reported`}
+        aria-label={`Frozen ${formatTk(frozen)}, moving ${formatTk(moving)}, taken as cash ${formatTk(cashedOut)}${notFrozen > 0 ? `, not frozen ${formatTk(notFrozen)}` : ''} out of ${formatTk(reported)} reported`}
       >
         {frozen > 0 && <div className="money-bar-seg frozen" style={{ width: `${frozenPct}%` }} />}
         {moving > 0 && <div className="money-bar-seg moving" style={{ width: `${movingPct}%` }} />}
@@ -37,6 +38,12 @@ export function MoneyBar({ reported, frozen, moving, cashedOut }: MoneyBarProps)
           <span className="legend-swatch lost" aria-hidden="true" />
           Taken as cash {formatTk(cashedOut)}
         </span>
+        {notFrozen > 0 && (
+          <span className="money-bar-legend-item">
+            <span className="legend-swatch rest" aria-hidden="true" />
+            Not frozen {formatTk(notFrozen)}
+          </span>
+        )}
       </div>
     </div>
   );

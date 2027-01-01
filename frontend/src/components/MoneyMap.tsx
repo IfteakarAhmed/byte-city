@@ -661,11 +661,11 @@ export function MoneyMap({
         })}
       </div>
 
-      {/* Interactive selection & transfer reference readout */}
+      {/* Interactive selection & transfer reference readout — fixed height so hover never jumps */}
       <div className="money-map-status">
         {activeNode ? (
           <>
-            <span>
+            <span className="money-map-status-text">
               <strong>
                 {bankName(activeNode.bank)} ({activeNode.label})
               </strong>
@@ -684,13 +684,18 @@ export function MoneyMap({
               )}
             </span>
             {pinnedNodeId && (
-              <button type="button" className="btn btn-link btn-small" onClick={onClearPin}>
+              <button
+                type="button"
+                className="btn btn-link btn-small"
+                style={{ flexShrink: 0 }}
+                onClick={onClearPin}
+              >
                 Clear selection
               </button>
             )}
           </>
         ) : (
-          <span>
+          <span className="money-map-status-text">
             {hasStepLinks
               ? 'Select an account to highlight its money trail and matching steps below.'
               : 'Select an account to highlight its money trail.'}

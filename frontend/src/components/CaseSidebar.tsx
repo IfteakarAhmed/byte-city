@@ -22,9 +22,7 @@ export function CaseSidebar({ detail, cityNow, runKey }: CaseSidebarProps) {
   return (
     <aside className="case-sidebar" aria-label="Case details">
       {/* 1. What we were unsure about */}
-      <section
-        className={`panel side-panel${detail.unsure.length > 0 ? ' side-panel-unsure' : ''}`}
-      >
+      <section className="panel side-panel">
         <h2 className="section-heading">What we were unsure about</h2>
         {detail.unsure.length > 0 ? (
           <ul className="side-unsure-list">
