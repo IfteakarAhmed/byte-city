@@ -55,14 +55,18 @@ class CaseReader {
                 first.getFirst().language(), doubts, all.stream().anyMatch(MessageReading::severalPayments));
     }
 
-    /** A caller who says it was their own mistake is believed. Nothing else makes a theft into less. */
-    private static Story story(List<MessageReading> first, List<MessageReading> told, boolean howAnswered) {
+    /**
+     * A caller who says it was their own mistake is believed, and so is a quarrel about goods. An answer that only
+     * sounds like a quarrel does not undo a first message that already described the trick.
+     */
+    static Story story(List<MessageReading> first, List<MessageReading> told, boolean howAnswered) {
         List<MessageReading> all = new ArrayList<>(first);
         all.addAll(told);
         MessageReading.Kind opening = first.getFirst().kind();
         boolean theft = all.stream().anyMatch(r -> r.kind() == MessageReading.Kind.THEFT);
+        boolean tricked = opening == MessageReading.Kind.THEFT && first.getFirst().trickDetails();
         MessageReading.Kind kind = told.stream().map(MessageReading::kind).filter(k ->
-                        k == MessageReading.Kind.MISTAKEN_TRANSFER || k == MessageReading.Kind.DISPUTE)
+                        k == MessageReading.Kind.MISTAKEN_TRANSFER || k == MessageReading.Kind.DISPUTE && !tricked)
                 .findFirst().orElse(opening);
         Story.Kind story = switch (kind) {
             case MISTAKEN_TRANSFER -> Story.Kind.WRONG_NUMBER;
