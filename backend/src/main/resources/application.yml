@@ -1,0 +1,19 @@
+server:
+  address: 0.0.0.0
+  port: 8080
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/goldenhour}
+    username: ${DB_USER:goldenhour}
+    password: ${DB_PASSWORD:goldenhour}
+    hikari:
+      maximum-pool-size: 40
+city:
+  url: ${CITY_URL}
+  key: ${CITY_KEY}
+  requests-per-second: 8
+  retry-delay: 200ms
+engine:
+  tick: 300ms
+  catch-up-every: 30s
+  unknown-delay: 1s

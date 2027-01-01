@@ -1,0 +1,5 @@
+package com.goldenhour.city;
+
+public enum ActionType {
+    WATCH_ACCOUNT, ASK_CALLER, REQUEST_FREEZE, CONFIRM_FREEZE, RELEASE_FREEZE, ESCALATE, SEND_CODE, LIST_REQUESTS
+}

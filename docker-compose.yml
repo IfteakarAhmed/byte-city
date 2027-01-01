@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: goldenhour
+      POSTGRES_USER: goldenhour
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-goldenhour}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U goldenhour -d goldenhour"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build: ./backend
+    environment:
+      # localhost in .env means the host machine, which is not localhost inside the container
+      CITY_URL: ${APP_CITY_URL:-http://host.docker.internal:12027}
+      CITY_KEY: ${CITY_KEY:?set CITY_KEY in .env}
+      DB_URL: jdbc:postgresql://db:5432/goldenhour
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-goldenhour}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:

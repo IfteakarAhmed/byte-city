@@ -1,0 +1,11 @@
+<configuration>
+  <conversionRule conversionWord="mask" class="com.goldenhour.MaskingConverter"/>
+  <appender name="OUT" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{HH:mm:ss.SSS} %-5level %logger{30} - %mask(%msg%n%ex)</pattern>
+    </encoder>
+  </appender>
+  <root level="INFO">
+    <appender-ref ref="OUT"/>
+  </root>
+</configuration>
