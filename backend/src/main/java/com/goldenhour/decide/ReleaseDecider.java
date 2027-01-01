@@ -50,9 +50,11 @@ public final class ReleaseDecider {
     }
 
     private Decision judge(ReleaseCase c, RuleBook book, Entry payment, Score score, List<Evidence> evidence) {
-        boolean honestShop = score.has(SignalKind.STEADY_BUSINESS) || score.has(SignalKind.REAL_AGENT);
-        if (stolen(c, payment) && !(honestShop && rules.honestShopKeepsStolenPayment())) {
-            return refuse(c, "The frozen payment is money from a reported theft");
+        boolean shopOrAgent = score.has(SignalKind.STEADY_BUSINESS) || score.has(SignalKind.REAL_AGENT);
+        boolean stolen = stolen(c, payment);
+        if (stolen && !(rules.honestShopKeepsStolenPayment() && establishedShop(c, book, payment, score))) {
+            return refuse(c, "The frozen payment is money from a reported theft, and the records do not show an "
+                    + "established shop that was paid in its ordinary business");
         }
         if (score.level() != Level.LOW) {
             return refuse(c, "The account shows signs of fraud");
@@ -61,7 +63,7 @@ public final class ReleaseDecider {
             return Decision.of(Action.ASK, c.holder().accountId(), c.freeze().amount(),
                     "We need to hear where the money came from").asking(List.of(Ask.SOURCE_OF_MONEY));
         }
-        Optional<String> disagreement = disagreement(c, book, payment, honestShop);
+        Optional<String> disagreement = disagreement(c, book, payment, shopOrAgent);
         if (disagreement.isPresent()) {
             return refuse(c, disagreement.get());
         }
@@ -71,7 +73,8 @@ public final class ReleaseDecider {
             return refuse(c, choice.blocked());
         }
         return Decision.of(Action.RELEASE, c.holder().accountId(), c.freeze().amount(),
-                        "The caller's explanation agrees with the records, and the account looks honest")
+                        stolen ? "The buyer's money was stolen, but an honest shop keeps what it was paid (CN-03 part 3)"
+                                : "The caller's explanation agrees with the records, and the account looks honest")
                 .lifting(c.freeze().freezeId()).under(choice)
                 .asking(choice.missing().contains(EvidenceKind.STATEMENT) ? List.of(Ask.SOURCE_OF_MONEY) : List.of());
     }
@@ -139,7 +142,7 @@ public final class ReleaseDecider {
      */
     private Score score(ReleaseCase c, Entry payment, RuleBook book) {
         String account = c.holder().accountId();
-        OffsetDateTime night = c.now().minus(Duration.ofHours(rules.nightHours()));
+        OffsetDateTime night = history.nightBefore(c.now());
         List<Theft> received = c.ledger().newestFirst().stream().filter(Entry::in)
                 .filter(e -> !e.at().isBefore(night) || e.ref().equals(payment.ref()))
                 .map(e -> new Theft(e.ref(), e.at(), e.amount(), e.other(), account, c.holder().bank())).toList();
@@ -152,28 +155,47 @@ public final class ReleaseDecider {
                 c.now()));
     }
 
+    /**
+     * City Notice 3 part 3 protects an honest shop even when the buyer's money was stolen. The signal already
+     * means a business account with steady months whose money did not leave fast. Agents are not shops.
+     */
+    private boolean establishedShop(ReleaseCase c, RuleBook book, Entry payment, Score score) {
+        return score.level() == Level.LOW && score.has(SignalKind.STEADY_BUSINESS)
+                && !score.has(SignalKind.NEW_ACCOUNT) && ordinarySize(c, book, payment);
+    }
+
+    /** Not proven, and so false, when neither the bank's range nor an earlier payment can be seen. */
+    private boolean ordinarySize(ReleaseCase c, RuleBook book, Entry payment) {
+        long usual = book.usual(c.holder().bank(), c.holder().type(), false, c.now()).map(Usual::largestPayment).orElse(0L);
+        long largest = earlierPayments(c, payment).stream().mapToLong(Entry::amount).max().orElse(0);
+        return payment.amount() <= Math.max(usual, largest) * rules.farAboveRange();
+    }
+
+    /** Payments of the same night are no history: they can be part of the same theft. */
+    private List<Entry> earlierPayments(ReleaseCase c, Entry payment) {
+        OffsetDateTime night = history.nightBefore(payment.at());
+        return c.ledger().newestFirst().stream().filter(e -> e.in() && e.at().isBefore(night)).toList();
+    }
+
     /** Why the explanation and the records do not fit. Empty when they do. */
-    private Optional<String> disagreement(ReleaseCase c, RuleBook book, Entry payment, boolean honestShop) {
+    private Optional<String> disagreement(ReleaseCase c, RuleBook book, Entry payment, boolean shopOrAgent) {
         if (!c.source().senderMatches()) {
             return Optional.of("The records show another sender than the caller named");
         }
         if (c.source().amount() != null && !rules.closeTo(c.source().amount(), payment.amount())) {
             return Optional.of("The caller named another amount than the records show");
         }
-        if (honestShop) {
+        if (shopOrAgent) {
             return Optional.empty();
         }
-        List<Entry> earlier = c.ledger().newestFirst().stream()
-                .filter(e -> e.in() && e.at().isBefore(payment.at())).toList();
         boolean paidBefore = Boolean.TRUE.equals(payment.dealtBefore())
-                || payment.other() != null && earlier.stream().anyMatch(e -> payment.other().equals(e.other()));
+                || payment.other() != null && earlierPayments(c, payment).stream()
+                        .anyMatch(e -> payment.other().equals(e.other()));
         if (!paidBefore) {
             return Optional.of("The sender never paid this account before, so the records do not support the story");
         }
-        long usual = book.usual(c.holder().bank(), c.holder().type(), false, c.now()).map(Usual::largestPayment).orElse(0L);
-        long ordinary = Math.max(usual, earlier.stream().mapToLong(Entry::amount).max().orElse(0));
-        return payment.amount() > ordinary * rules.farAboveRange()
-                ? Optional.of("The payment is far larger than is ordinary for this account") : Optional.empty();
+        return ordinarySize(c, book, payment) ? Optional.empty()
+                : Optional.of("The payment is far larger than is ordinary for this account");
     }
 
     private static List<Evidence> evidence(ReleaseCase c, Entry payment) {

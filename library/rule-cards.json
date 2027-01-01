@@ -124,8 +124,7 @@
    "bank": "NEON",
    "action": "CONFIRM",
    "required_evidence": [
-    "TRACE",
-    "STATEMENT"
+    "TRACE"
    ],
    "effective": "2026-12-01",
    "quote": "Above 25,000 Tk, confirming needs the police report (GD copy).",
@@ -147,7 +146,7 @@
     "TRACE"
    ],
    "effective": "2026-02-01",
-   "quote": "Above 25,000 Tk, the request also needs a police report (GD copy) as a file.",
+   "quote": "Up to and including 25,000 Tk, a trace is enough. Above 25,000 Tk, the request also needs a police report (GD copy) as a file.",
    "max_per_request": null,
    "approval_over": null,
    "file_required_over": 25000,

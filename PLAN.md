@@ -268,7 +268,9 @@ If a caller is not the owner and the owner is not confirmed, freeze only at High
 1. Full check of the caller.
 2. Find the frozen payment and **who sent it**.
 3. Is it money from one of our own theft cases, or did it come from an account on a trail? Then refuse. A mule also owns the account and also knows its transfers.
-4. Ask `SOURCE_OF_MONEY` and compare it with the records: has this employer, customer or relative paid before? Is it ordinary for this account?
+   - **One exception, an honest shop** (CN-03 part 3): its money may not stay frozen, even if the buyer's money was stolen. All of these must be true: a **business** account, steady earlier months, not new (90 days, or almost no history), a payment of ordinary size for it, the money has not left fast, and the holder scores Low. Steps 1, 4 and 5 still apply.
+   - The account type alone is not enough. A personal account that says it is a shop does not qualify, and neither does an agent. If we cannot see the shop's earlier payments, the size is not proven and we refuse.
+4. Ask `SOURCE_OF_MONEY` and compare it with the records: has this employer, customer or relative paid before, not only the same night? Is it ordinary for this account? A steady business or a real agent does not need a sender who paid before.
 5. Story and records agree, and the holder scores Low: release, with the trace, account check and statement. Otherwise refuse and explain.
 
 Look at the old freeze's `basis` as well. A freeze under a document without force is a reason to look closer, not a reason to release by itself.

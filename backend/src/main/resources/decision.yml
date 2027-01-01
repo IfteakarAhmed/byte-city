@@ -36,6 +36,7 @@ decision:
   time-tolerance-minutes: 180
   follow-share: 0.01           # stop following a branch below this share of the loss
 
-  # PLAN.md section 5, release step 3, refuses every payment of stolen money. City Notice 3 part 3 says an
-  # honest shop keeps it. true: a steady business or a real agent may get such a payment released.
-  honest-shop-keeps-stolen-payment: false
+  # City Notice 3 part 3: an honest shop keeps its money even when the buyer's money was stolen. Only for a
+  # business account that is not new, has steady months, was paid an ordinary amount, did not pass the money on
+  # fast and scores Low. Never for an agent or a personal account. false: every stolen payment stays frozen.
+  honest-shop-keeps-stolen-payment: true

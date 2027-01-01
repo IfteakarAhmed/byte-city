@@ -143,15 +143,113 @@ class ReleaseDeciderTest {
     }
 
     @Test
-    void anHonestShopKeepsStolenMoneyOnlyWhenTheSwitchIsOn() {
-        account = "OH-8001";
-        basis = "OH-M05";
-        caller = new ReleaseCase.Caller("C-of-OH-8001", null, null);
-        city.account("OH-8001", "BUSINESS", 60_000, 300_000, 280_000, 320_000);
-        stolen = Set.of(city.pay(0, "DW-3001", "OH-8001", 42_000));
-
+    void aSecondPaymentInOneNightDoesNotMakeTheSenderKnown() {
+        city.pay(0, "DW-3001", HOLDER, 42_000);
+        city.pay(1, "DW-3001", HOLDER, 42_000);
         assertEquals(Action.REFUSE_RELEASE, decide(42_000).action());
-        changedRules = Map.of("decision.honest-shop-keeps-stolen-payment", "true");
-        assertEquals(Action.RELEASE, decide(42_000).action());
+    }
+
+    /** A business whose largest earlier payment was 30,000 asks for a payment of stolen money. */
+    private void stolenPaymentTo(String id, String type, long amount, long... monthlyIn) {
+        account = id;
+        basis = "OH-M05";
+        caller = new ReleaseCase.Caller("C-of-" + id, null, null);
+        source = new ReleaseCase.Source(true, amount);
+        city.account(id, type, 60_000, monthlyIn);
+        city.pay(NIGHT.minusMonths(1), "OH-6901", id, 30_000);
+        stolen = Set.of(city.pay(0, "DW-3001", id, amount));
+    }
+
+    @Test
+    void anHonestShopGetsItsMoneyBackEvenIfTheBuyerStoleIt() {
+        stolenPaymentTo("OH-8001", "BUSINESS", 42_000, 300_000, 280_000, 320_000);
+
+        Decision d = decide(42_000);
+
+        assertEquals(Action.RELEASE, d.action());
+        assertEquals(Level.LOW, d.level());
+        assertEquals("OH-M05", d.documentId());
+        assertTrue(d.ready());
+        assertTrue(d.reason().contains("CN-03"));
+    }
+
+    @Test
+    void theShopMustStillExplainThePaymentTruthfully() {
+        stolenPaymentTo("OH-8001", "BUSINESS", 42_000, 300_000, 280_000, 320_000);
+        source = null;
+        assertEquals(List.of(Ask.SOURCE_OF_MONEY), decide(42_000).ask());
+        source = new ReleaseCase.Source(false, 42_000L);
+        assertEquals(Action.REFUSE_RELEASE, decide(42_000).action());
+    }
+
+    @Test
+    void theSwitchTurnsTheShopExceptionOff() {
+        stolenPaymentTo("OH-8001", "BUSINESS", 42_000, 300_000, 280_000, 320_000);
+        changedRules = Map.of("decision.honest-shop-keeps-stolen-payment", "false");
+        assertEquals(Action.REFUSE_RELEASE, decide(42_000).action());
+    }
+
+    @Test
+    void aNewShopIsRefusedEvenWithSteadyMonths() {
+        stolenPaymentTo("OH-8001", "BUSINESS", 42_000, 300_000, 280_000, 320_000);
+        city.opened("OH-8001", NIGHT.toLocalDate().minusDays(60));
+
+        Decision d = decide(42_000);
+
+        assertEquals(Action.REFUSE_RELEASE, d.action());
+        assertEquals(Level.LOW, d.level());
+    }
+
+    @Test
+    void aFakeShopWithoutSteadyMonthsIsRefused() {
+        stolenPaymentTo("OH-8001", "BUSINESS", 42_000, 300_000, 2_000, 90_000);
+        assertEquals(Action.REFUSE_RELEASE, decide(42_000).action());
+    }
+
+    @Test
+    void aBusinessAccountWithNoHistoryIsRefused() {
+        stolenPaymentTo("OH-8001", "BUSINESS", 42_000);
+        assertEquals(Action.REFUSE_RELEASE, decide(42_000).action());
+    }
+
+    @Test
+    void aShopThatPassedTheMoneyOnFastIsRefused() {
+        stolenPaymentTo("OH-8001", "BUSINESS", 42_000, 300_000, 280_000, 320_000);
+        city.pay(4, "OH-8001", "CASH", 35_000);
+        assertEquals(Action.REFUSE_RELEASE, decide(7_000).action());
+    }
+
+    @Test
+    void theShopsPaymentMustBeOfOrdinarySize() {
+        stolenPaymentTo("OH-8001", "BUSINESS", 45_000, 300_000, 280_000, 320_000);
+        assertEquals(Action.RELEASE, decide(45_000).action());
+        stolenPaymentTo("OH-8002", "BUSINESS", 45_001, 300_000, 280_000, 320_000);
+        assertEquals(Action.REFUSE_RELEASE, decide(45_001).action());
+    }
+
+    @Test
+    void aLargePaymentOfTheSameNightDoesNotMakeTheSizeOrdinary() {
+        city.pay(-5, "DW-3002", "OH-8002", 60_000);
+        stolenPaymentTo("OH-8002", "BUSINESS", 60_001, 300_000, 280_000, 320_000);
+        assertEquals(Action.REFUSE_RELEASE, decide(60_001).action());
+    }
+
+    @Test
+    void aShopWhoseEarlierPaymentsWeCannotSeeIsRefused() {
+        city.unconnected("SKY");
+        stolenPaymentTo("SK-8001", "BUSINESS", 20_000, 300_000, 280_000, 320_000);
+        caller = new ReleaseCase.Caller("C-other", true, true);
+        assertEquals(Action.REFUSE_RELEASE, decide(20_000).action());
+    }
+
+    @Test
+    void aPersonalAccountOrAnAgentIsNotAShop() {
+        stolenPaymentTo("OH-8003", "PERSONAL", 30_000, 50_000, 48_000, 52_000);
+        assertEquals(Action.REFUSE_RELEASE, decide(30_000).action());
+
+        stolenPaymentTo("DW-8004", "AGENT", 9_000, 60_000, 62_000, 58_000);
+        Decision agent = decide(9_000);
+        assertEquals(Action.REFUSE_RELEASE, agent.action());
+        assertTrue(agent.signals().stream().anyMatch(s -> s.kind() == SignalKind.REAL_AGENT));
     }
 }

@@ -47,6 +47,7 @@ class RuleBookTest {
 
         assertEquals("NB-M03", choice.card().documentId());
         assertFalse(choice.card().temporary());
+        assertTrue(choice.card().quote().startsWith("Up to and including 25,000 Tk, a trace is enough."));
         assertTrue(choice.ready());
     }
 
@@ -65,8 +66,8 @@ class RuleBookTest {
 
     @Test
     void neonConfirmNeedsThePoliceReportAbove25000() {
-        assertTrue(book.confirm(ask("NEON", 25_000, TRACE, STATEMENT), true).ready());
-        RuleChoice above = book.confirm(ask("NEON", 25_001, TRACE, STATEMENT), true);
+        assertTrue(book.confirm(ask("NEON", 25_000, TRACE), true).ready());
+        RuleChoice above = book.confirm(ask("NEON", 25_001, TRACE), true);
         assertEquals("NB-C14", above.card().documentId());
         assertEquals(List.of(EvidenceKind.POLICE_REPORT), above.missing());
     }

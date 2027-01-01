@@ -88,7 +88,7 @@ final class History {
                 .distinct().count() >= rules.regularMonths();
     }
 
-    private OffsetDateTime nightBefore(OffsetDateTime at) {
+    OffsetDateTime nightBefore(OffsetDateTime at) {
         return at.minus(Duration.ofHours(rules.nightHours()));
     }
 }
