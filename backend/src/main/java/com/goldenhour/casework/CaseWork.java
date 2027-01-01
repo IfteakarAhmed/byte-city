@@ -78,7 +78,7 @@ class CaseWork implements CaseEvaluator {
         List<Intent> missing = Planner.plan(work, facts, decisions);
         Optional<Plan.Closing> closing = closing(facts, decisions, missing);
         journal.status(ref, facts, missing);
-        return closing.isPresent() ? new Plan(List.of(), List.of(), closing)
+        return closing.isPresent() ? new Plan(List.of(), lastNotes(facts, closing.get().outcome()), closing)
                 : new Plan(missing, notes(facts, decisions), Optional.empty());
     }
 
@@ -97,9 +97,29 @@ class CaseWork implements CaseEvaluator {
 
     private Optional<Plan.Closing> closing(Facts f, List<Decision> decisions, List<Intent> missing) {
         return Closer.close(work, f, decisions, missing).map(result -> new Plan.Closing(result.name(),
-                CallerWords.closed(f.language(), result.name(), why(f), f.tellDetails(), Closer.saved(f), f.loss(),
-                        f.freezes().stream().anyMatch(o -> o.state().temporary())),
-                Report.toBank(f, decisions, result), Closer.evidence(f)));
+                closingWords(f, result.name(), f.tellDetails()), Report.toBank(f, decisions, result), Closer.evidence(f)));
+    }
+
+    private static String closingWords(Facts f, String outcome, boolean details) {
+        return CallerWords.closed(f.language(), outcome, why(f), details, Closer.saved(f), f.loss(),
+                f.freezes().stream().anyMatch(o -> o.state().temporary()));
+    }
+
+    /**
+     * The closing text goes to everyone in the case. When someone else also wrote, it names no amounts, so the owner
+     * gets them in a reply to their own message, sent before the case closes.
+     */
+    static List<Plan.Note> lastNotes(Facts f, String outcome) {
+        List<Plan.Note> notes = new ArrayList<>(receivedNotes(f));
+        if (f.theft().ownerConfirmed() && !f.others().isEmpty()) {
+            notes.add(new Plan.Note("NOTE:CLOSED", f.firstMessage(), closingWords(f, outcome, true)));
+        }
+        return notes;
+    }
+
+    private static List<Plan.Note> receivedNotes(Facts f) {
+        return f.others().stream().map(message -> new Plan.Note("NOTE:RECEIVED:" + message, message,
+                CallerWords.received(f.language()))).toList();
     }
 
     private static String why(Facts f) {
@@ -113,9 +133,7 @@ class CaseWork implements CaseEvaluator {
      * can still reach is held, so they do not wait for the end.
      */
     private static List<Plan.Note> notes(Facts f, List<Decision> decisions) {
-        List<Plan.Note> notes = new ArrayList<>();
-        f.others().forEach(message -> notes.add(new Plan.Note("NOTE:RECEIVED:" + message, message,
-                CallerWords.received(f.language()))));
+        List<Plan.Note> notes = new ArrayList<>(receivedNotes(f));
         boolean moreToDo = decisions.stream().anyMatch(d -> d.action() == Decision.Action.FREEZE
                 || d.action() == Decision.Action.WATCH)
                 || f.actions().stream().anyMatch(a -> a.open() && a.type() == ActionType.REQUEST_FREEZE)

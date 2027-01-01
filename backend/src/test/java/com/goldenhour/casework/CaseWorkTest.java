@@ -19,6 +19,7 @@ import com.goldenhour.decide.TheftDecider;
 import com.goldenhour.engine.Action;
 import com.goldenhour.engine.CaseRef;
 import com.goldenhour.engine.Intent;
+import com.goldenhour.engine.Plan;
 import com.goldenhour.rules.EvidenceKind;
 import com.goldenhour.rules.RuleBook;
 import com.goldenhour.rules.RuleChange;
@@ -485,6 +486,35 @@ class CaseWorkTest {
         permanentFreeze(20_000);
 
         assertTrue(report().contains("Keep the freeze of 20,000 Tk"));
+    }
+
+    @Test
+    void theOwnerHearsTheAmountsAndTheRelativeOnlyThatWeReceivedIt() {
+        permanentFreeze(20_000);
+        city.now(62);
+
+        List<Plan.Note> notes = CaseWork.lastNotes(factsWithOthers(List.of("MSG-2")), "RECOVERED");
+
+        assertEquals(List.of("MSG-2", "MSG-1"), notes.stream().map(Plan.Note::messageId).toList());
+        assertFalse(notes.getFirst().text().contains("20,000"));
+        assertTrue(notes.getLast().text().contains("20,000"));
+    }
+
+    @Test
+    void withoutAConfirmedOwnerNobodyHearsAmountsAtTheEnd() {
+        permanentFreeze(20_000);
+        city.ownerNotConfirmed().now(62);
+
+        assertTrue(CaseWork.lastNotes(factsWithOthers(List.of("MSG-1")), "RECOVERED").stream()
+                .noneMatch(n -> n.text().contains("20,000")));
+        assertEquals(List.of(), CaseWork.lastNotes(factsWithOthers(List.of()), "RECOVERED"));
+    }
+
+    private Facts factsWithOthers(List<String> others) {
+        Facts f = facts();
+        return new Facts(f.theft(), f.outcome(), f.book(), f.actions(), f.freezes(), f.answered(), f.unreachable(),
+                f.unreadRules(), f.duplicateOf(), f.firstMessage(), f.endsAt(), f.language(), f.doubts(), others, false,
+                f.owners());
     }
 
     private String report() {
