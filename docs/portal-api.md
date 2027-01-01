@@ -31,7 +31,7 @@ Banks: `BCB` Byte City Bank, `DOEL` Doel Wallet, `NEON` Neon Bank, `OHB` Old Har
 `GET /api/cases?run=&view=` with view `all`, `urgent`, `unsure`, `open`, `closed`. Bank users get only cases that involve their bank. Admins get all.
 
 ```json
-{"summary":{"reported":310000,"frozen":204000,"cashedOut":61000,"protectedCount":3,"openCount":4,"urgentCount":1,"unsureCount":2},
+{"summary":{"reported":310000,"frozen":204000,"moving":45000,"cashedOut":61000,"protectedCount":3,"openCount":4,"urgentCount":1,"unsureCount":2},
  "cases":[{"id":"K-4","runKey":"...","type":"THEFT","title":"85,000 Tk taken from BC-…1029","openedAt":"...","closedAt":null,
   "status":"ACTING","outcome":null,"urgent":true,"unsure":false,"reported":85000,"frozen":65000,"moving":0,"cashedOut":20000,
   "banks":["BCB","NEON","DOEL"],"lastStep":"Neon Bank froze 2,000 Tk","lastStepAt":"...","llmCost":0.0142}]}

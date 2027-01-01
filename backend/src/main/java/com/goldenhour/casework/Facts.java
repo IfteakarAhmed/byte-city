@@ -10,6 +10,7 @@ import com.goldenhour.rules.RuleBook;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -20,14 +21,14 @@ import java.util.stream.Stream;
 record Facts(TheftCase theft, Outcome outcome, RuleBook book, List<Action> actions, List<OwnFreeze> freezes,
              Set<Ask> answered, Set<String> unreachable, List<String> unreadRules, Long duplicateOf,
              String firstMessage, OffsetDateTime endsAt, Language language, List<String> doubts,
-             List<String> others, boolean filesWaiting) {
+             List<String> others, boolean filesWaiting, Map<String, String> owners) {
 
     /** firstMessage is whom we ask. others are messages from people who do not own the money. */
     Facts(TheftCase theft, Outcome outcome, RuleBook book, List<Action> actions, List<OwnFreeze> freezes,
           Set<Ask> answered, Set<String> unreachable, List<String> unreadRules, Long duplicateOf, String firstMessage,
           OffsetDateTime endsAt) {
         this(theft, outcome, book, actions, freezes, answered, unreachable, unreadRules, duplicateOf, firstMessage,
-                endsAt, Language.ENGLISH, List.of(), List.of(), false);
+                endsAt, Language.ENGLISH, List.of(), List.of(), false, Map.of());
     }
 
     /** Amounts and account details are only for a case where every caller owns the money. */

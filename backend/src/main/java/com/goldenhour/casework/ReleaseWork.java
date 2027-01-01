@@ -131,6 +131,7 @@ class ReleaseWork {
         ReleaseCase facts = facts(r, held, owner);
         Decision decision = decider.decide(facts, book);
         journal.decision(r.ref(), r.run().cityNow(), held.read().holder().bank(), decision, List.of());
+        journal.releaseAccount(r.ref(), held.read(), live, decision, owner);
         status(r.ref(), decision);
 
         List<Intent> intents = new ArrayList<>();

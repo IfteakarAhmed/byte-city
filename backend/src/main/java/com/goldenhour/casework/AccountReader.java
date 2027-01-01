@@ -29,7 +29,7 @@ class AccountReader {
     }
 
     /** phone is only for comparing accounts with each other. It is never saved. */
-    record Read(Ledger ledger, Holder holder, String phone, boolean university, List<CityData.Freeze> freezes) {
+    record Read(Ledger ledger, Holder holder, String owner, String phone, boolean university, List<CityData.Freeze> freezes) {
         @Override
         public String toString() {
             return "Read[" + holder.accountId() + "]";
@@ -46,8 +46,9 @@ class AccountReader {
                 account.monthly().stream().map(m -> new Holder.Month(YearMonth.parse(m.month()), m.in(), m.out(),
                         m.count())).toList(),
                 simChanged(account.simChanged()), java.util.Set.of());
-        return new Read(new Ledger(accountId, account.bank(), account.balance(), entries), holder, account.phone(),
-                account.owner() != null && UNIVERSITY.matcher(account.owner()).find(), account.visibleFreezes());
+        return new Read(new Ledger(accountId, account.bank(), account.balance(), entries), holder, account.owner(),
+                account.phone(), account.owner() != null && UNIVERSITY.matcher(account.owner()).find(),
+                account.visibleFreezes());
     }
 
     private List<CityData.AccountTransfer> transfers(String runId, String accountId) {
