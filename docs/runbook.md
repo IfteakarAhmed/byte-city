@@ -58,6 +58,10 @@ Combined with `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=10` and `SERVER_TOMCAT
 | `BACKUP_LLM_MODEL` | `<backup-model>` | Backup model name, e.g. `claude-haiku-5-5` (optional) |
 | `LLM_THINKING_MESSAGE` | `low` | Optional (default `low`) |
 | `LLM_THINKING_PDF` | `medium` | Optional (default `medium`) |
+| `PORTAL_ADMIN_EMAIL`, `PORTAL_ADMIN_PASSWORD` | `<choose>` | Admin sign-in. Without these nobody can sign in as admin |
+| `PORTAL_BCB_EMAIL`, `PORTAL_BCB_PASSWORD` | `<choose>` | Byte City Bank officer sign-in |
+| `PORTAL_NEON_EMAIL`, `PORTAL_NEON_PASSWORD` | `<choose>` | Neon Bank officer sign-in |
+| `PORTAL_ADMIN_NAME`, `PORTAL_BCB_NAME`, `PORTAL_NEON_NAME` | `<display name>` | Optional |
 
 (`LIBRARY_DIR=/library` and `JAVA_TOOL_OPTIONS` are already baked into `Dockerfile`.)
 
