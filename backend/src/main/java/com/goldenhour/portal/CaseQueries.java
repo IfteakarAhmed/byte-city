@@ -223,8 +223,8 @@ class CaseQueries {
             case "open" -> !"CLOSED".equals(c.status());
             case "closed" -> "CLOSED".equals(c.status());
             default -> true;
-        }).sorted(Comparator.comparing(CaseListItem::urgent).reversed()
-                .thenComparing(CaseListItem::unsure).reversed()
+        }).sorted(Comparator.comparing(CaseListItem::urgent, Comparator.reverseOrder())
+                .thenComparing(CaseListItem::unsure, Comparator.reverseOrder())
                 .thenComparing(CaseListItem::lastStepAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
 

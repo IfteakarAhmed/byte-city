@@ -14,6 +14,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
@@ -51,6 +53,7 @@ class PortalApiTest {
     private ConfigurableApplicationContext app;
     private JdbcClient db;
     private int port;
+    private Path staticDir;
 
     @BeforeAll
     static void guardNotMainDatabase() {
@@ -64,12 +67,18 @@ class PortalApiTest {
             s.execute("DROP SCHEMA public CASCADE");
             s.execute("CREATE SCHEMA public");
         }
+        staticDir = Files.createTempDirectory("portal-static-");
+        Files.writeString(staticDir.resolve("index.html"), "<!doctype html><html><body>PORTAL_SPA_INDEX</body></html>");
+        Files.createDirectories(staticDir.resolve("assets"));
+        Files.writeString(staticDir.resolve("assets/app.js"), "console.log('portal-static-js');");
+
         SpringApplication sa = new SpringApplication(GoldenHourApplication.class);
         app = sa.run(
                 "--server.port=0",
                 "--spring.datasource.url=" + DB_URL,
                 "--spring.datasource.username=" + DB_USER,
                 "--spring.datasource.password=" + DB_PASSWORD,
+                "--spring.web.resources.static-locations=file:" + staticDir.toAbsolutePath() + "/",
                 "--city.url=http://127.0.0.1:1",
                 "--city.key=test-city-key",
                 "--library.dir=../library",
@@ -91,9 +100,15 @@ class PortalApiTest {
     }
 
     @AfterEach
-    void stopApp() {
+    void stopApp() throws Exception {
         if (app != null) {
             app.close();
+        }
+        if (staticDir != null) {
+            Files.deleteIfExists(staticDir.resolve("assets/app.js"));
+            Files.deleteIfExists(staticDir.resolve("assets"));
+            Files.deleteIfExists(staticDir.resolve("index.html"));
+            Files.deleteIfExists(staticDir);
         }
     }
 
@@ -495,6 +510,110 @@ class PortalApiTest {
         assertEquals(1, health.path("failures").size());
         assertEquals("DOEL", health.path("failures").get(0).path("bank").asText());
         assertEquals("RECOVERED", health.path("failures").get(0).path("state").asText());
+    }
+
+    @Test
+    void casesSortedUrgentFirstThenUnsureThenNewestLastStep() throws Exception {
+        String runKey = "http://city.test|R-30|1";
+        OffsetDateTime t0 = OffsetDateTime.parse("2027-01-01T10:00:00Z");
+        insertRun(runKey, "R-30", "RUNNING", t0, t0.plusMinutes(60), t0.plusMinutes(20));
+
+        // 1. Non-urgent, not unsure, newest step (closed) -> must come LAST.
+        long nonUrgentNewest = insertCase(runKey, "K-301", "THEFT", "CLOSED", "RECOVERED",
+                t0, t0.plusMinutes(19), 0, 0, "OWNER");
+        insertAccount(runKey, nonUrgentNewest, "BC-901001", "VICTIM", "BCB", "One", "PERSONAL", 0, 0, null);
+        insertStep(runKey, nonUrgentNewest, t0.plusMinutes(19), "CLOSE", "Closed", "Recovered", "DONE");
+
+        // 2. Non-urgent, unsure (Medium decision, closed so moving=0) -> after urgent, before plain non-urgent.
+        long nonUrgentUnsure = insertCase(runKey, "K-302", "THEFT", "CLOSED", "LOST",
+                t0, t0.plusMinutes(10), 0, 0, "OWNER");
+        insertAccount(runKey, nonUrgentUnsure, "BC-901002", "VICTIM", "BCB", "Two", "PERSONAL", 0, 0, null);
+        long sUnsure = insertStep(runKey, nonUrgentUnsure, t0.plusMinutes(10), "DECISION", "Watch", "Medium", "DONE");
+        insertDecision(runKey, nonUrgentUnsure, sUnsure, "WATCH", "NB-901002", 10_000L, "MEDIUM", 3,
+                "[]", null, null, "[]", "[\"Facts unclear\"]", t0.plusMinutes(10), "Medium");
+
+        // 3. Urgent, not unsure, older step -> before non-urgent, after urgent+unsure.
+        long urgentPlainOlder = insertCase(runKey, "K-303", "THEFT", "ACTING", null,
+                t0, null, 0, 0, "OWNER");
+        insertTheft(runKey, urgentPlainOlder, "TX-303", t0, 30_000, "BC-901003", "BCB", "NB-901003", "NEON", "V-3");
+        insertAccount(runKey, urgentPlainOlder, "BC-901003", "VICTIM", "BCB", "Three", "PERSONAL", 0, 0, null);
+        insertAccount(runKey, urgentPlainOlder, "NB-901003", "SUSPECT", "NEON", "Suspect Three", "PERSONAL", 30_000, 30_000, "HIGH");
+        insertStep(runKey, urgentPlainOlder, t0.plusMinutes(5), "LOOKUP", "Traced", "Found", "DONE");
+
+        // 4. Urgent, not unsure, newer step -> before urgentPlainOlder.
+        long urgentPlainNewer = insertCase(runKey, "K-304", "THEFT", "ACTING", null,
+                t0, null, 0, 0, "OWNER");
+        insertTheft(runKey, urgentPlainNewer, "TX-304", t0, 40_000, "BC-901004", "BCB", "NB-901004", "NEON", "V-4");
+        insertAccount(runKey, urgentPlainNewer, "BC-901004", "VICTIM", "BCB", "Four", "PERSONAL", 0, 0, null);
+        insertAccount(runKey, urgentPlainNewer, "NB-901004", "SUSPECT", "NEON", "Suspect Four", "PERSONAL", 40_000, 40_000, "HIGH");
+        insertStep(runKey, urgentPlainNewer, t0.plusMinutes(12), "LOOKUP", "Traced", "Found", "DONE");
+
+        // 5. Urgent AND unsure -> must come FIRST.
+        long urgentAndUnsure = insertCase(runKey, "K-305", "THEFT", "WAITING", null,
+                t0, null, 0, 0, "OWNER");
+        insertTheft(runKey, urgentAndUnsure, "TX-305", t0, 25_000, "BC-901005", "BCB", "NB-901005", "NEON", "V-5");
+        insertAccount(runKey, urgentAndUnsure, "BC-901005", "VICTIM", "BCB", "Five", "PERSONAL", 0, 0, null);
+        insertAccount(runKey, urgentAndUnsure, "NB-901005", "SUSPECT", "NEON", "Suspect Five", "PERSONAL", 25_000, 25_000, "MEDIUM");
+        long sUrgUnsure = insertStep(runKey, urgentAndUnsure, t0.plusMinutes(2), "DECISION", "Watch", "Medium", "DONE");
+        insertDecision(runKey, urgentAndUnsure, sUrgUnsure, "WATCH", "NB-901005", 25_000L, "MEDIUM", 2,
+                "[]", null, null, "[]", "[\"Needs proof\"]", t0.plusMinutes(2), "Medium");
+
+        Client bcb = signIn("bcb@portal.test", "bcb-pass-123");
+        JsonNode cases = json(bcb.get("/api/cases?run=" + encode(runKey))).path("cases");
+        assertEquals(5, cases.size());
+        assertEquals(List.of("K-305", "K-304", "K-303", "K-302", "K-301"),
+                List.of(
+                        cases.get(0).path("id").asText(),
+                        cases.get(1).path("id").asText(),
+                        cases.get(2).path("id").asText(),
+                        cases.get(3).path("id").asText(),
+                        cases.get(4).path("id").asText()
+                ));
+    }
+
+    @Test
+    void spaRoutesServeIndexWithoutAffectingApiEventsOrStaticFiles() throws Exception {
+        Client client = new Client();
+        List<String> spaRoutes = List.of(
+                "/",
+                "/signin",
+                "/signup",
+                "/waiting",
+                "/suspended",
+                "/cases",
+                "/cases/K-101",
+                "/freezes",
+                "/notices",
+                "/documents",
+                "/documents/NB-C14",
+                "/admin/banks",
+                "/admin/activity",
+                "/admin/failures",
+                "/admin/cost"
+        );
+        for (String route : spaRoutes) {
+            var res = client.get(route);
+            assertEquals(200, res.statusCode(), "Expected 200 for SPA route " + route);
+            assertTrue(res.body().contains("PORTAL_SPA_INDEX"), "Expected index.html for " + route);
+        }
+
+        // Static files still served directly.
+        var js = client.get("/assets/app.js");
+        assertEquals(200, js.statusCode());
+        assertTrue(js.body().contains("portal-static-js"));
+
+        // /api/** unaffected.
+        var apiUnauth = client.get("/api/cases");
+        assertEquals(401, apiUnauth.statusCode());
+        assertEquals("NOT_SIGNED_IN", json(apiUnauth).path("error").asText());
+
+        var apiMissing = client.get("/api/no-such-endpoint");
+        assertEquals(404, apiMissing.statusCode());
+
+        // /events and /health unaffected.
+        var events = client.postRaw("/events", Map.of(), false);
+        assertEquals(401, events.statusCode());
+        assertEquals(200, client.get("/health").statusCode());
     }
 
     // Helpers
