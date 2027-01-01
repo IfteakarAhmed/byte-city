@@ -18,10 +18,12 @@ class Processor {
     private final CaseRunner runner;
     private final JdbcClient db;
     private final MessageIntake intake;
+    private final RuleIntake ruleIntake;
 
     Processor(Cases cases, ActionLog actions, Runs runs, CityClient city, CaseRunner runner,
-              JdbcClient db, MessageIntake intake) {
+              JdbcClient db, MessageIntake intake, RuleIntake ruleIntake) {
         this.intake = intake;
+        this.ruleIntake = ruleIntake;
         this.cases = cases;
         this.actions = actions;
         this.runs = runs;
@@ -75,12 +77,14 @@ class Processor {
     }
 
     private void ruleChange(String runKey, JsonNode event) {
+        String withdrawn = event.path("withdrawn").asText();
         db.sql("""
                         INSERT INTO run_rules (run_key, bank, withdrawn, document) VALUES (?, ?, ?, ?::jsonb)
                         ON CONFLICT DO NOTHING""")
-                .params(runKey, event.path("bank").asText(), event.path("withdrawn").asText(),
+                .params(runKey, event.path("bank").asText(), withdrawn,
                         event.path("document").toString())
                 .update();
+        ruleIntake.read(runKey, withdrawn);
         event.path("freezes_under_review").forEach(freeze -> db.sql(
                         "UPDATE freezes SET status = 'UNDER_REVIEW' WHERE run_key = ? AND freeze_id = ? "
                                 + "AND status IN ('STARTING', 'ACTIVE')")

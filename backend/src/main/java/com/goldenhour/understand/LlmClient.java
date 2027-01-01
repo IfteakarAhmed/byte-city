@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -46,11 +47,20 @@ public class LlmClient {
         if (cached.isPresent()) {
             return cached;
         }
-        String thinking = request.purpose() == LlmRequest.Purpose.READ_PDF
-                ? settings.thinkingPdf() : settings.thinkingMessage();
+        boolean pdf = request.purpose() == LlmRequest.Purpose.READ_PDF
+                || request.purpose() == LlmRequest.Purpose.READ_RULE && request.pdf() != null;
+        String thinking = pdf ? settings.thinkingPdf() : settings.thinkingMessage();
+        Instant deadline = request.purpose() == LlmRequest.Purpose.READ_RULE
+                ? Instant.now().plus(settings.timeout()) : null;
+        boolean triedOnce = false;
         int attempts = 2;
-        for (Step step : steps(request.purpose())) {
+        for (Step step : steps(request.purpose(), pdf)) {
             for (int attempt = 0; attempt < attempts && take(step); attempt++) {
+                if (triedOnce && deadline != null && !Instant.now().isBefore(deadline)) {
+                    log.warn("stopping {} retries after timeout", request.purpose());
+                    return Optional.empty();
+                }
+                triedOnce = true;
                 Done done = call(step, request, thinking, context, hash);
                 if (done.answered()) {
                     return done.json();
@@ -97,10 +107,10 @@ public class LlmClient {
                 settings.prices() == null ? null : settings.prices().get(step.model()), ok);
     }
 
-    private List<Step> steps(LlmRequest.Purpose purpose) {
+    private List<Step> steps(LlmRequest.Purpose purpose, boolean pdf) {
         List<Step> steps = new ArrayList<>();
         Step main = new Step(gemini, settings.model(), settings.modelLimit());
-        if (purpose == LlmRequest.Purpose.READ_PDF) {
+        if (pdf) {
             add(steps, new Step(gemini, settings.pdfModel(), settings.pdfLimit()), settings.geminiKey());
             add(steps, main, settings.geminiKey());
         } else {

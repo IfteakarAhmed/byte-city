@@ -83,6 +83,11 @@ public final class RuleBook {
         return cards.stream().anyMatch(c -> c.documentId().equals(documentId) && hasForce(c, bank, at));
     }
 
+    public boolean hasAuthority(String issuer, String bank) {
+        return issuer != null && issuers.contains(issuer)
+                && (bank == null || bank.equals(issuer) || CITY.equals(issuer));
+    }
+
     private boolean hasForce(Card c, String bank, OffsetDateTime at) {
         return issuers.contains(c.issuer())
                 && (bank.equals(c.issuer()) || CITY.equals(c.issuer()))
